@@ -1,0 +1,146 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: InversionWatch - Serverless North India Super-Fog & Smog Early-Warning Engine
+
+Parameters:
+  FirmsMapKey:
+    Type: String
+    NoEcho: true
+    Description: NASA FIRMS MAP_KEY for VIIRS_SNPP_NRT ingestion
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+    Environment:
+      Variables:
+        BUCKET_NAME: !Ref SnapshotBucket
+        TABLE_NAME: !Ref CorridorStateTable
+        SNS_TOPIC_ARN: !Ref AlertTopic
+        FIRMS_MAP_KEY: !Ref FirmsMapKey
+        BEDROCK_MODEL_ID: apac.amazon.nova-micro-v1:0
+
+Resources:
+  SnapshotBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldArchives
+            Prefix: snapshots/20
+            Status: Enabled
+            ExpirationInDays: 7
+
+  CorridorStateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: corridor_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: corridor_id
+          KeyType: HASH
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: InversionWatch Super-Fog Alerts
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+
+  IngestorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: ingestor.app.lambda_handler
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref SnapshotBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CorridorStateTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt AlertTopic.TopicName
+      Events:
+        ScheduledIngestion:
+          Type: Schedule
+          Properties:
+            Schedule: rate(30 minutes)
+            Description: Fetch NASA FIRMS + Open-Meteo telemetry every 30 minutes
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: api.app.lambda_handler
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref SnapshotBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CorridorStateTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt AlertTopic.TopicName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:Subscribe
+              Resource: !Ref AlertTopic
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:Converse
+              Resource: "*"
+      Events:
+        GetCorridors:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /corridors
+            Method: GET
+        PostRefresh:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /refresh
+            Method: POST
+        PostAdvisory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /advisory
+            Method: POST
+        PostSubscribe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /subscribe
+            Method: POST
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API endpoint URL
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  SnapshotBucketName:
+    Description: S3 bucket for GeoJSON snapshots
+    Value: !Ref SnapshotBucket
+  CorridorTableName:
+    Description: DynamoDB table for corridor hysteresis & cooldowns
+    Value: !Ref CorridorStateTable
+  AlertTopicArn:
+    Description: SNS Topic ARN for email alerts
+    Value: !Ref AlertTopic
+  IngestorFunctionName:
+    Description: Scheduled ingestion Lambda function name
+    Value: !Ref IngestorFunction

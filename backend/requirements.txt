@@ -1,0 +1,1 @@
+# Uses Python 3.12 stdlib + AWS Lambda boto3 runtime

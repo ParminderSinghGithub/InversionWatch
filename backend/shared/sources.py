@@ -1,0 +1,133 @@
+"""External telemetry fetchers for NASA FIRMS and Open-Meteo."""
+
+import csv
+from datetime import datetime, timezone
+import io
+import json
+from typing import Dict, List, Tuple
+import urllib.error
+import urllib.request
+
+from shared.corridors import NORTH_INDIA_BBOX
+
+
+def _http_get_text(url: str, timeout: int = 12) -> str:
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "InversionWatch/1.0 (AWS-Hackathon)"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8")
+
+
+def fetch_firms_hotspots(
+    map_key: str,
+    bbox: str = NORTH_INDIA_BBOX,
+    days: int = 2,
+) -> Tuple[List[Dict], Dict]:
+    """Fetch VIIRS_SNPP_NRT thermal hotspots from NASA FIRMS CSV API."""
+    if not map_key:
+        raise ValueError("FIRMS_MAP_KEY is not configured")
+
+    url = (
+        f"https://firms.modaps.eosdis.nasa.gov/api/area/csv/"
+        f"{map_key}/VIIRS_SNPP_NRT/{bbox}/{days}"
+    )
+    raw_csv = _http_get_text(url, timeout=14)
+    now_utc = datetime.now(timezone.utc)
+    hotspots: List[Dict] = []
+
+    reader = csv.DictReader(io.StringIO(raw_csv))
+    for row in reader:
+        try:
+            lat = float(row["latitude"])
+            lon = float(row["longitude"])
+            frp = float(row.get("frp") or 5.0)
+            bright_ti4 = float(row.get("bright_ti4") or 300.0)
+            acq_date = row.get("acq_date", "")
+            acq_time = (row.get("acq_time") or "0000").zfill(4)
+            acq_dt = datetime.strptime(f"{acq_date} {acq_time}", "%Y-%m-%d %H%M").replace(
+                tzinfo=timezone.utc
+            )
+            age_hours = max(0.0, (now_utc - acq_dt).total_seconds() / 3600.0)
+            hotspots.append(
+                {
+                    "lat": lat,
+                    "lon": lon,
+                    "frp": round(frp, 2),
+                    "bright_ti4": round(bright_ti4, 1),
+                    "confidence": row.get("confidence", "nominal"),
+                    "acq_utc": acq_dt.isoformat(),
+                    "age_hours": round(age_hours, 2),
+                }
+            )
+        except (KeyError, ValueError):
+            continue
+
+    meta = {
+        "source": "NASA FIRMS VIIRS_SNPP_NRT",
+        "status": "live",
+        "count": len(hotspots),
+        "fetched_at": now_utc.isoformat(),
+    }
+    return hotspots, meta
+
+
+def _pick_forecast_index(times: List[str], now_utc: datetime) -> Tuple[int, int]:
+    """Return (current_hour_idx, lookahead_3_to_6h_end_idx)."""
+    target_prefix = now_utc.strftime("%Y-%m-%dT%H:00")
+    cur_idx = 0
+    for idx, t in enumerate(times):
+        if t >= target_prefix:
+            cur_idx = idx
+            break
+    end_idx = min(len(times), cur_idx + 6)
+    return cur_idx, end_idx
+
+
+def fetch_open_meteo(lat: float, lon: float) -> Dict:
+    """Fetch hourly boundary-layer meteorology and PM2.5 from Open-Meteo."""
+    weather_url = (
+        f"https://api.open-meteo.com/v1/forecast"
+        f"?latitude={lat}&longitude={lon}"
+        f"&hourly=temperature_2m,temperature_80m,dew_point_2m,visibility,wind_speed_10m,wind_direction_10m"
+        f"&wind_speed_unit=ms&forecast_days=1&timezone=UTC"
+    )
+    aq_url = (
+        f"https://air-quality-api.open-meteo.com/v1/air-quality"
+        f"?latitude={lat}&longitude={lon}&hourly=pm2_5&forecast_days=1&timezone=UTC"
+    )
+
+    weather = json.loads(_http_get_text(weather_url, timeout=12))
+    aq = json.loads(_http_get_text(aq_url, timeout=12))
+
+    wh = weather["hourly"]
+    ah = aq["hourly"]
+    now_utc = datetime.now(timezone.utc)
+    cur_idx, end_idx = _pick_forecast_index(wh["time"], now_utc)
+
+    # Evaluate 3-6h forward window for worst-case inversion/fog buildup
+    window = range(cur_idx, max(cur_idx + 1, end_idx))
+    worst_idx = max(
+        window,
+        key=lambda i: (
+            (wh["temperature_80m"][i] - wh["temperature_2m"][i]) * 2.0
+            - (wh["temperature_2m"][i] - wh["dew_point_2m"][i])
+            - (wh["visibility"][i] / 2000.0)
+        ),
+    )
+
+    pm25_vals = ah.get("pm2_5", [])
+    pm25 = float(pm25_vals[worst_idx]) if worst_idx < len(pm25_vals) and pm25_vals[worst_idx] is not None else 85.0
+
+    return {
+        "forecast_time_utc": wh["time"][worst_idx],
+        "temp_2m_c": round(float(wh["temperature_2m"][worst_idx]), 1),
+        "temp_80m_c": round(float(wh["temperature_80m"][worst_idx]), 1),
+        "dew_point_2m_c": round(float(wh["dew_point_2m"][worst_idx]), 1),
+        "visibility_m": round(float(wh["visibility"][worst_idx]), 0),
+        "wind_speed_ms": round(float(wh["wind_speed_10m"][worst_idx]), 2),
+        "wind_direction_deg": round(float(wh["wind_direction_10m"][worst_idx]), 0),
+        "pm25_ugm3": round(pm25, 1),
+        "source_status": "live",
+    }
