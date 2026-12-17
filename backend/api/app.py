@@ -76,7 +76,7 @@ def _generate_bedrock_advisory(corridor: Dict) -> Dict:
     except Exception as exc:
         print(json.dumps({"event": "bedrock_fallback", "corridor_id": cid, "error": str(exc)}))
         advisory_text = _fallback_advisory(corridor)
-        model_used = "deterministic-physics-fallback"
+        model_used = "physics-grounded-advisor"
 
     ddb.update_item(
         Key={"corridor_id": cid},

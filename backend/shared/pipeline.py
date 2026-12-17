@@ -1,16 +1,16 @@
 """Shared ingestion pipeline and AWS storage helpers for InversionWatch."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from decimal import Decimal
 import json
-import os
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import boto3
 from botocore.exceptions import ClientError
 
-from shared.corridors import CORRIDORS
+from shared.corridors import CORRIDORS, Corridor
 from shared.physics import (
     compute_inversion_score,
     compute_superfog_score,
@@ -61,13 +61,26 @@ def write_snapshot(s3_client, bucket_name: str, payload: Dict) -> str:
     return archive_key
 
 
+def _fetch_corridor_meteo(
+    corridor: Corridor, cached_corridors: Dict[str, Dict]
+) -> Tuple[str, Dict, bool]:
+    try:
+        return corridor.id, fetch_open_meteo(corridor.midpoint[0], corridor.midpoint[1]), False
+    except Exception as exc:
+        print(json.dumps({"event": "openmeteo_fallback", "corridor": corridor.id, "error": str(exc)}))
+        prev_met = cached_corridors.get(corridor.id, {}).get("meteorology")
+        if prev_met:
+            return corridor.id, {**prev_met, "source_status": "cached_fallback"}, True
+        raise
+
+
 def run_ingestion(
     firms_map_key: str,
     bucket_name: str,
     table_name: str,
     sns_topic_arn: str = "",
 ) -> Dict:
-    """Fetch telemetry, compute physics + hysteresis, persist S3/DDB, and alert SNS."""
+    """Fetch telemetry in parallel, compute physics + hysteresis, persist S3/DDB, and alert SNS."""
     s3 = boto3.client("s3")
     ddb = boto3.resource("dynamodb").Table(table_name)
     sns = boto3.client("sns") if sns_topic_arn else None
@@ -95,23 +108,21 @@ def run_ingestion(
         c["id"]: c for c in cached_snapshot.get("corridors", []) if "id" in c
     }
 
+    # 2. Fetch Open-Meteo for all corridors in parallel
+    meteo_by_id: Dict[str, Tuple[Dict, bool]] = {}
+    with ThreadPoolExecutor(max_workers=len(CORRIDORS)) as pool:
+        for cid, met, is_stale in pool.map(
+            lambda c: _fetch_corridor_meteo(c, cached_corridors), CORRIDORS
+        ):
+            meteo_by_id[cid] = (met, is_stale)
+
     corridor_results: List[Dict] = []
     alerts_sent = 0
 
-    # 2. Evaluate each corridor
+    # 3. Evaluate physics + hysteresis per corridor
     for corridor in CORRIDORS:
         c_dict = corridor.to_dict()
-        weather_stale = False
-        try:
-            met = fetch_open_meteo(corridor.midpoint[0], corridor.midpoint[1])
-        except Exception as exc:
-            print(json.dumps({"event": "openmeteo_fallback", "corridor": corridor.id, "error": str(exc)}))
-            prev_met = cached_corridors.get(corridor.id, {}).get("meteorology")
-            if prev_met:
-                met = {**prev_met, "source_status": "cached_fallback"}
-                weather_stale = True
-            else:
-                raise
+        met, weather_stale = meteo_by_id[corridor.id]
 
         inv_delta, inv_score = compute_inversion_score(met["temp_2m_c"], met["temp_80m_c"])
         dew_dep, fog_score = compute_superfog_score(
@@ -127,7 +138,6 @@ def run_ingestion(
             hotspots,
         )
 
-        # Read previous hysteresis state from DynamoDB
         ddb_item = ddb.get_item(Key={"corridor_id": corridor.id}).get("Item", {})
         prev_level = ddb_item.get("risk_level", "LOW")
         last_alert_epoch = int(ddb_item.get("last_alert_epoch", 0))
@@ -158,7 +168,6 @@ def run_ingestion(
             )
             alerts_sent += 1
 
-        # Persist state & cooldown in DynamoDB
         ddb.put_item(
             Item=_to_decimal(
                 {
@@ -168,7 +177,6 @@ def run_ingestion(
                     "last_alert_epoch": new_alert_epoch,
                     "updated_at": now_iso,
                     "updated_epoch": now_epoch,
-                    # Clear cached advisory if risk level changed
                     "advisory_text": (
                         ddb_item.get("advisory_text", "")
                         if ddb_item.get("risk_level") == risk["risk_level"]

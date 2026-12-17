@@ -17,10 +17,14 @@ from shared.physics import (
 
 class TestPhysicsEngine(unittest.TestCase):
     def test_corridors_loaded(self):
-        self.assertEqual(len(CORRIDORS), 3)
+        self.assertEqual(len(CORRIDORS), 7)
         self.assertIn("delhi-agra", CORRIDOR_MAP)
         self.assertIn("ludhiana-chandigarh", CORRIDOR_MAP)
         self.assertIn("delhi-meerut", CORRIDOR_MAP)
+        self.assertIn("delhi-chandigarh", CORRIDOR_MAP)
+        self.assertIn("agra-lucknow", CORRIDOR_MAP)
+        self.assertIn("delhi-jaipur", CORRIDOR_MAP)
+        self.assertIn("amritsar-jalandhar", CORRIDOR_MAP)
 
     def test_inversion_positive_vs_negative(self):
         delta_inv, score_inv = compute_inversion_score(temp_2m_c=7.0, temp_80m_c=10.0)

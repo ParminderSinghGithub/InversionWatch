@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 import io
 import json
 from typing import Dict, List, Tuple
-import urllib.error
 import urllib.request
 
 from shared.corridors import NORTH_INDIA_BBOX
@@ -23,7 +22,7 @@ def _http_get_text(url: str, timeout: int = 12) -> str:
 def fetch_firms_hotspots(
     map_key: str,
     bbox: str = NORTH_INDIA_BBOX,
-    days: int = 2,
+    days: int = 3,
 ) -> Tuple[List[Dict], Dict]:
     """Fetch VIIRS_SNPP_NRT thermal hotspots from NASA FIRMS CSV API."""
     if not map_key:
@@ -67,6 +66,7 @@ def fetch_firms_hotspots(
     meta = {
         "source": "NASA FIRMS VIIRS_SNPP_NRT",
         "status": "live",
+        "days": days,
         "count": len(hotspots),
         "fetched_at": now_utc.isoformat(),
     }
@@ -74,7 +74,7 @@ def fetch_firms_hotspots(
 
 
 def _pick_forecast_index(times: List[str], now_utc: datetime) -> Tuple[int, int]:
-    """Return (current_hour_idx, lookahead_3_to_6h_end_idx)."""
+    """Return (current_hour_idx, lookahead_6h_end_idx)."""
     target_prefix = now_utc.strftime("%Y-%m-%dT%H:00")
     cur_idx = 0
     for idx, t in enumerate(times):
@@ -91,11 +91,11 @@ def fetch_open_meteo(lat: float, lon: float) -> Dict:
         f"https://api.open-meteo.com/v1/forecast"
         f"?latitude={lat}&longitude={lon}"
         f"&hourly=temperature_2m,temperature_80m,dew_point_2m,visibility,wind_speed_10m,wind_direction_10m"
-        f"&wind_speed_unit=ms&forecast_days=1&timezone=UTC"
+        f"&wind_speed_unit=ms&forecast_days=2&timezone=UTC"
     )
     aq_url = (
         f"https://air-quality-api.open-meteo.com/v1/air-quality"
-        f"?latitude={lat}&longitude={lon}&hourly=pm2_5&forecast_days=1&timezone=UTC"
+        f"?latitude={lat}&longitude={lon}&hourly=pm2_5&forecast_days=2&timezone=UTC"
     )
 
     weather = json.loads(_http_get_text(weather_url, timeout=12))
@@ -105,9 +105,9 @@ def fetch_open_meteo(lat: float, lon: float) -> Dict:
     ah = aq["hourly"]
     now_utc = datetime.now(timezone.utc)
     cur_idx, end_idx = _pick_forecast_index(wh["time"], now_utc)
+    window = list(range(cur_idx, max(cur_idx + 1, end_idx)))
 
     # Evaluate 3-6h forward window for worst-case inversion/fog buildup
-    window = range(cur_idx, max(cur_idx + 1, end_idx))
     worst_idx = max(
         window,
         key=lambda i: (
@@ -118,6 +118,19 @@ def fetch_open_meteo(lat: float, lon: float) -> Dict:
     )
 
     pm25_vals = ah.get("pm2_5", [])
+    forecast_6h = []
+    for i in window:
+        pm_val = float(pm25_vals[i]) if i < len(pm25_vals) and pm25_vals[i] is not None else 85.0
+        forecast_6h.append(
+            {
+                "time_utc": wh["time"][i],
+                "inversion_delta_c": round(float(wh["temperature_80m"][i] - wh["temperature_2m"][i]), 1),
+                "dew_depression_c": round(max(0.0, float(wh["temperature_2m"][i] - wh["dew_point_2m"][i])), 1),
+                "visibility_m": round(float(wh["visibility"][i]), 0),
+                "pm25_ugm3": round(pm_val, 1),
+            }
+        )
+
     pm25 = float(pm25_vals[worst_idx]) if worst_idx < len(pm25_vals) and pm25_vals[worst_idx] is not None else 85.0
 
     return {
@@ -129,5 +142,6 @@ def fetch_open_meteo(lat: float, lon: float) -> Dict:
         "wind_speed_ms": round(float(wh["wind_speed_10m"][worst_idx]), 2),
         "wind_direction_deg": round(float(wh["wind_direction_10m"][worst_idx]), 0),
         "pm25_ugm3": round(pm25, 1),
+        "forecast_6h": forecast_6h,
         "source_status": "live",
     }

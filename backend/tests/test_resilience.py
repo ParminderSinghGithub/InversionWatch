@@ -127,7 +127,7 @@ class TestSystemResilience(unittest.TestCase):
         )
 
         self.assertEqual(snapshot["firms_meta"]["status"], "cached_fallback")
-        self.assertEqual(len(snapshot["corridors"]), 3)
+        self.assertEqual(len(snapshot["corridors"]), 7)
         self.assertTrue(all(c["stale"] for c in snapshot["corridors"]))
         self.assertEqual(mock_s3.put_object.call_count, 2)  # latest.json + archive
 
