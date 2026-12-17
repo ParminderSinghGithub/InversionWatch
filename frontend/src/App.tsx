@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { BellRing, CloudLightning, RefreshCw, ShieldAlert } from "lucide-react";
+import { BellRing, RefreshCw, ShieldAlert } from "lucide-react";
 import { fetchAdvisory, fetchCorridors, refreshCorridors } from "./api";
 import { AlertModal } from "./components/AlertModal";
+import { Logo } from "./components/Logo";
 import { MapView } from "./components/MapView";
 import { RiskPanel } from "./components/RiskPanel";
 import type { AdvisoryResponse, CorridorsSnapshot, RiskLevel } from "./types";
@@ -45,7 +46,7 @@ export default function App() {
       const res = await fetchAdvisory(corridorId);
       setAdvisory(res);
     } catch {
-      // Keep UI usable even if advisory request fails transiently
+      // Keep panel usable if advisory call fails transiently
     } finally {
       setAdvisoryLoading(false);
     }
@@ -75,69 +76,57 @@ export default function App() {
     corridors.find((c) => c.id === selectedId) ?? corridors[0] ?? null;
 
   return (
-    <div className="flex h-screen flex-col bg-slate-950 text-slate-100">
-      {/* Top Command Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-950/95 px-4 py-2.5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">
-            <CloudLightning className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-sm font-bold tracking-tight text-white">
-              InversionWatch
-            </h1>
-            <p className="text-[11px] text-slate-400">
-              NASA FIRMS + Open-Meteo Super-Fog Early Warning
-            </p>
-          </div>
-        </div>
+    <div className="flex h-screen flex-col overflow-hidden bg-[#060913] text-slate-100">
+      {/* Top Bar */}
+      <header className="flex items-center justify-between gap-4 border-b border-slate-800/80 bg-slate-950/90 px-4 py-2.5 backdrop-blur">
+        <Logo />
 
-        {/* 3 One-Click Corridor Presets */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {corridors.map((c) => {
-            const active = c.id === selectedId;
-            return (
-              <button
-                key={c.id}
-                onClick={() => setSelectedId(c.id)}
-                className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? "border-sky-500 bg-sky-500/15 text-white"
-                    : "border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
-                }`}
-              >
-                <span className={`h-2 w-2 rounded-full ${PILL_DOT[c.risk_level]}`} />
-                <span>{c.name}</span>
-                <span className="font-mono text-[11px] text-slate-400">
-                  {c.risk_score}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Actions */}
         <div className="flex items-center gap-2">
           <button
             onClick={handleRefresh}
             disabled={refreshing || loading}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-700 hover:bg-slate-800 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-            {refreshing ? "Ingesting..." : "Live Refresh"}
+            {refreshing ? "Syncing..." : "Sync Live"}
           </button>
           <button
             onClick={() => setAlertOpen(true)}
-            className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
+            className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-sm shadow-amber-500/20 transition hover:bg-amber-400"
           >
             <BellRing className="h-3.5 w-3.5" />
-            Subscribe Alerts
+            Alerts
           </button>
         </div>
       </header>
 
+      {/* Equal-Weight 7-Corridor Selector Strip */}
+      <nav className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-800/70 bg-slate-950/60 px-4 py-2">
+        {corridors.map((c) => {
+          const active = c.id === selectedId;
+          return (
+            <button
+              key={c.id}
+              onClick={() => setSelectedId(c.id)}
+              className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs transition ${
+                active
+                  ? "border-sky-500/70 bg-sky-500/15 text-white shadow-[0_0_12px_rgba(56,189,248,0.12)]"
+                  : "border-slate-800/80 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-white"
+              }`}
+            >
+              <span className={`h-2 w-2 rounded-full ${PILL_DOT[c.risk_level]}`} />
+              <span className="font-semibold">{c.name}</span>
+              <span className="text-[10px] text-slate-400">{c.highway}</span>
+              <span className="font-mono text-[11px] font-bold text-slate-200">
+                {c.risk_score}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
       {error && (
-        <div className="flex items-center gap-2 border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-300">
+        <div className="flex items-center gap-2 border-b border-red-500/30 bg-red-500/10 px-4 py-1.5 text-xs text-red-300">
           <ShieldAlert className="h-4 w-4" />
           <span>{error}</span>
         </div>
@@ -145,7 +134,7 @@ export default function App() {
 
       {/* Main 1-Screen Split */}
       <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-12">
-        <section className="min-h-[340px] lg:col-span-7">
+        <section className="min-h-[300px] lg:col-span-7">
           <MapView
             corridors={corridors}
             hotspots={snapshot?.hotspots ?? []}
@@ -160,7 +149,6 @@ export default function App() {
             firmsStatus={snapshot?.firms_meta?.status ?? "live"}
             advisory={advisory}
             advisoryLoading={advisoryLoading}
-            onGenerateAdvisory={() => selectedCorridor && loadAdvisory(selectedCorridor.id)}
           />
         </section>
       </main>

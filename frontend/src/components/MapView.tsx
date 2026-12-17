@@ -35,8 +35,8 @@ export function MapView({
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: CARTO_DARK_STYLE,
-      center: [77.1, 28.9],
-      zoom: 6.4,
+      center: [77.3, 28.9],
+      zoom: 6.2,
       attributionControl: false,
     });
 
@@ -48,12 +48,16 @@ export function MapView({
         data: { type: "FeatureCollection", features: [] },
       });
 
+      map.addSource("endpoints", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+
       map.addSource("hotspots", {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
       });
 
-      // Outer glow for selected corridor
       map.addLayer({
         id: "corridors-glow",
         type: "line",
@@ -66,7 +70,6 @@ export function MapView({
         },
       });
 
-      // Main highway corridor line
       map.addLayer({
         id: "corridors-line",
         type: "line",
@@ -74,12 +77,23 @@ export function MapView({
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": ["get", "color"],
-          "line-width": ["case", ["==", ["get", "selected"], true], 6, 3.5],
-          "line-opacity": 0.95,
+          "line-width": ["case", ["==", ["get", "selected"], true], 5.5, 3],
+          "line-opacity": ["case", ["==", ["get", "selected"], true], 0.98, 0.72],
         },
       });
 
-      // Corridor midpoint risk markers
+      map.addLayer({
+        id: "endpoints-circle",
+        type: "circle",
+        source: "endpoints",
+        paint: {
+          "circle-radius": 4.5,
+          "circle-color": "#0f172a",
+          "circle-stroke-color": ["get", "color"],
+          "circle-stroke-width": 2,
+        },
+      });
+
       map.addLayer({
         id: "hotspots-circle",
         type: "circle",
@@ -99,7 +113,7 @@ export function MapView({
           "circle-color": "#fb923c",
           "circle-stroke-color": "#ef4444",
           "circle-stroke-width": 1.5,
-          "circle-opacity": 0.78,
+          "circle-opacity": 0.82,
         },
       });
 
@@ -142,7 +156,6 @@ export function MapView({
     };
   }, [onSelectCorridor]);
 
-  // Update GeoJSON sources whenever data or selection changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
@@ -160,6 +173,16 @@ export function MapView({
         coordinates: c.coordinates,
       },
     }));
+
+    const endpointFeatures = corridors.flatMap((c) => {
+      const start = c.coordinates[0];
+      const end = c.coordinates[c.coordinates.length - 1];
+      return [start, end].filter(Boolean).map((coord) => ({
+        type: "Feature" as const,
+        properties: { color: RISK_HEX[c.risk_level] },
+        geometry: { type: "Point" as const, coordinates: coord },
+      }));
+    });
 
     const hotspotFeatures = hotspots.map((h) => ({
       type: "Feature" as const,
@@ -179,6 +202,10 @@ export function MapView({
       type: "FeatureCollection",
       features: corridorFeatures,
     });
+    (map.getSource("endpoints") as maplibregl.GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: endpointFeatures,
+    });
     (map.getSource("hotspots") as maplibregl.GeoJSONSource | undefined)?.setData({
       type: "FeatureCollection",
       features: hotspotFeatures,
@@ -188,32 +215,31 @@ export function MapView({
     if (active && active.coordinates.length >= 2) {
       const bounds = new maplibregl.LngLatBounds();
       active.coordinates.forEach((pt) => bounds.extend(pt));
-      map.fitBounds(bounds, { padding: 90, duration: 750, maxZoom: 9.2 });
+      map.fitBounds(bounds, { padding: 80, duration: 750, maxZoom: 9.0 });
     }
   }, [corridors, hotspots, selectedId]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+    <div className="relative h-full w-full overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-900">
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Map Legend */}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-slate-700/80 bg-slate-950/90 px-3 py-2 text-xs backdrop-blur">
-        <div className="mb-1.5 font-semibold text-slate-300">
-          Corridor Super-Fog Risk
+      <div className="pointer-events-none absolute bottom-3 left-3 rounded-xl border border-slate-700/70 bg-slate-950/85 px-3 py-2 text-[11px] backdrop-blur-md">
+        <div className="mb-1 font-semibold text-slate-300">
+          Highway Super-Fog Risk
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {(["LOW", "MODERATE", "HIGH", "CRITICAL"] as RiskLevel[]).map((lvl) => (
             <span key={lvl} className="flex items-center gap-1.5 text-slate-300">
               <span
-                className="h-2.5 w-2.5 rounded-full"
+                className="h-2 w-2 rounded-full"
                 style={{ backgroundColor: RISK_HEX[lvl] }}
               />
               {lvl}
             </span>
           ))}
           <span className="flex items-center gap-1.5 text-orange-300">
-            <span className="h-2.5 w-2.5 rounded-full border border-red-500 bg-orange-400" />
-            FIRMS VIIRS ({hotspots.length})
+            <span className="h-2 w-2 rounded-full border border-red-500 bg-orange-400" />
+            FIRMS ({hotspots.length})
           </span>
         </div>
       </div>

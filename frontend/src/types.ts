@@ -10,6 +10,14 @@ export interface Hotspot {
   age_hours: number;
 }
 
+export interface ForecastPoint {
+  time_utc: string;
+  inversion_delta_c: number;
+  dew_depression_c: number;
+  visibility_m: number;
+  pm25_ugm3: number;
+}
+
 export interface CorridorPhysics {
   inversion_delta_c: number;
   inversion_score: number;
@@ -32,6 +40,7 @@ export interface CorridorMeteorology {
   wind_speed_ms: number;
   wind_direction_deg: number;
   pm25_ugm3: number;
+  forecast_6h?: ForecastPoint[];
   source_status: string;
 }
 
