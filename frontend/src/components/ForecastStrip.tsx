@@ -46,13 +46,13 @@ export function ForecastStrip({ frames, activeKey, onSelect }: ForecastStripProp
               aria-checked={active}
               tabIndex={active ? 0 : -1}
               onClick={() => onSelect(f.key)}
-              aria-label={`${f.label === "Now" ? "Now" : formatIST(f.timeIso) + " IST"}: visibility ${formatVisibility(f.visibilityM)}, inversion ${signed(f.deltaC)} degrees`}
+              aria-label={`${formatIST(f.timeIso)} IST${f.label === "Peak" ? " (Peak risk)" : ""}: visibility ${formatVisibility(f.visibilityM)}, inversion ${signed(f.deltaC)} degrees`}
               className={`flex flex-col items-center gap-1 rounded-lg px-0.5 pb-1.5 pt-2 text-[11px] transition-colors ${
                 active ? "bg-white/12 shadow-[inset_0_2px_0_#F3B63F]" : "hover:bg-white/6"
               }`}
             >
               <span className={`font-semibold tabular-nums ${active ? "text-white" : "text-[#9DB0BD]"}`}>
-                {f.label === "Now" ? "Now" : formatIST(f.timeIso)}
+                {formatIST(f.timeIso)}
               </span>
               <span className="relative flex w-full items-end justify-center" style={{ height: BAR_H }}>
                 <span

@@ -85,29 +85,38 @@ export function RiskPanel({
   const frames = useMemo<AirFrame[]>(() => {
     if (!corridor) return [];
     const m = corridor.meteorology;
-    const now: AirFrame = {
-      key: "now",
-      label: "Now",
-      timeIso: m.forecast_time_utc,
-      deltaC: corridor.physics.inversion_delta_c,
-      dewDepC: corridor.physics.dew_point_depression_c,
-      visibilityM: m.visibility_m,
-      pm25: m.pm25_ugm3,
-      temp2mC: m.temp_2m_c,
-      temp80mC: m.temp_80m_c,
-    };
-    const next = (m.forecast_6h ?? [])
-      .filter((p) => p.time_utc !== m.forecast_time_utc)
-      .map<AirFrame>((p) => ({
-        key: p.time_utc,
-        label: formatIST(p.time_utc),
-        timeIso: p.time_utc,
-        deltaC: p.inversion_delta_c,
-        dewDepC: p.dew_depression_c,
-        visibilityM: p.visibility_m,
-        pm25: p.pm25_ugm3,
-      }));
-    return [now, ...next];
+    const pts = m.forecast_6h ?? [];
+    if (pts.length > 0) {
+      return [...pts]
+        .sort((a, b) => a.time_utc.localeCompare(b.time_utc))
+        .map<AirFrame>((p) => {
+          const isPeak = p.time_utc === m.forecast_time_utc;
+          return {
+            key: p.time_utc,
+            label: isPeak ? "Peak" : formatIST(p.time_utc),
+            timeIso: p.time_utc,
+            deltaC: p.inversion_delta_c,
+            dewDepC: p.dew_depression_c,
+            visibilityM: p.visibility_m,
+            pm25: p.pm25_ugm3,
+            temp2mC: isPeak ? m.temp_2m_c : undefined,
+            temp80mC: isPeak ? m.temp_80m_c : undefined,
+          };
+        });
+    }
+    return [
+      {
+        key: m.forecast_time_utc,
+        label: "Peak",
+        timeIso: m.forecast_time_utc,
+        deltaC: corridor.physics.inversion_delta_c,
+        dewDepC: corridor.physics.dew_point_depression_c,
+        visibilityM: m.visibility_m,
+        pm25: m.pm25_ugm3,
+        temp2mC: m.temp_2m_c,
+        temp80mC: m.temp_80m_c,
+      },
+    ];
   }, [corridor]);
 
   if (!corridor) {
@@ -145,7 +154,13 @@ export function RiskPanel({
   const trend = trendOf(corridor.previous_level, corridor.risk_level);
   const fallback = corridor.stale || firmsStatus !== "live";
 
-  const activeKey = pick && pick.id === corridor.id && frames.some((f) => f.key === pick.key) ? pick.key : "now";
+  const defaultKey = m.forecast_time_utc;
+  const activeKey =
+    pick && pick.id === corridor.id && frames.some((f) => f.key === pick.key)
+      ? pick.key
+      : frames.some((f) => f.key === defaultKey)
+        ? defaultKey
+        : frames[0]?.key ?? "";
   const frame = frames.find((f) => f.key === activeKey) ?? frames[0];
   const visCls = visibilityClass(frame.visibilityM);
 
@@ -240,7 +255,7 @@ export function RiskPanel({
             Air above the road
           </h3>
           <span className="text-[12px] text-[#9DB0BD] tabular-nums">
-            {activeKey === "now" ? "Now at " : "Forecast for "}
+            {frame.timeIso === m.forecast_time_utc ? "Peak risk at " : "Forecast for "}
             {formatIST(frame.timeIso)} IST
           </span>
         </div>
