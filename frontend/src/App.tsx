@@ -6,6 +6,7 @@ import { AlertModal } from "./components/AlertModal";
 import type { AdvisoryState } from "./components/Advisory";
 import { CorridorList } from "./components/CorridorList";
 import { Header } from "./components/Header";
+import { LocationModal } from "./components/LocationModal";
 import { MapView } from "./components/MapView";
 import { MethodModal } from "./components/MethodModal";
 import { RiskPanel } from "./components/RiskPanel";
@@ -21,6 +22,7 @@ export default function App() {
   const [toast, setToast] = useState("");
   const [alertOpen, setAlertOpen] = useState(false);
   const [methodOpen, setMethodOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
 
   const [advisory, setAdvisory] = useState<AdvisoryState>({ loading: false, error: "", data: null });
   const [advisoryNonce, setAdvisoryNonce] = useState(0);
@@ -119,6 +121,7 @@ export default function App() {
         onSync={handleSync}
         onAlerts={() => setAlertOpen(true)}
         onMethod={() => setMethodOpen(true)}
+        onLocation={() => setLocationOpen(true)}
       />
 
       {error && snapshot && (
@@ -166,6 +169,7 @@ export default function App() {
 
       <AlertModal open={alertOpen} onClose={() => setAlertOpen(false)} />
       <MethodModal open={methodOpen} onClose={() => setMethodOpen(false)} />
+      <LocationModal open={locationOpen} onClose={() => setLocationOpen(false)} onSelectCorridor={setSelectedId} />
     </div>
   );
 }

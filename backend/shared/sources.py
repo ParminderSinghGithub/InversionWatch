@@ -85,29 +85,12 @@ def _pick_forecast_index(times: List[str], now_utc: datetime) -> Tuple[int, int]
     return cur_idx, end_idx
 
 
-def fetch_open_meteo(lat: float, lon: float) -> Dict:
-    """Fetch hourly boundary-layer meteorology and PM2.5 from Open-Meteo."""
-    weather_url = (
-        f"https://api.open-meteo.com/v1/forecast"
-        f"?latitude={lat}&longitude={lon}"
-        f"&hourly=temperature_2m,temperature_80m,dew_point_2m,visibility,wind_speed_10m,wind_direction_10m"
-        f"&wind_speed_unit=ms&forecast_days=2&timezone=UTC"
-    )
-    aq_url = (
-        f"https://air-quality-api.open-meteo.com/v1/air-quality"
-        f"?latitude={lat}&longitude={lon}&hourly=pm2_5&forecast_days=2&timezone=UTC"
-    )
-
-    weather = json.loads(_http_get_text(weather_url, timeout=12))
-    aq = json.loads(_http_get_text(aq_url, timeout=12))
-
+def _parse_open_meteo_pair(weather: Dict, aq: Dict, now_utc: datetime) -> Dict:
     wh = weather["hourly"]
     ah = aq["hourly"]
-    now_utc = datetime.now(timezone.utc)
     cur_idx, end_idx = _pick_forecast_index(wh["time"], now_utc)
     window = list(range(cur_idx, max(cur_idx + 1, end_idx)))
 
-    # Evaluate 3-6h forward window for worst-case inversion/fog buildup
     worst_idx = max(
         window,
         key=lambda i: (
@@ -145,3 +128,33 @@ def fetch_open_meteo(lat: float, lon: float) -> Dict:
         "forecast_6h": forecast_6h,
         "source_status": "live",
     }
+
+
+def fetch_open_meteo_batch(points: List[Tuple[float, float]]) -> List[Dict]:
+    """Fetch hourly meteorology and PM2.5 for multiple (lat, lon) points in 2 HTTP calls."""
+    lats = ",".join(f"{lat:.4f}" for lat, _ in points)
+    lons = ",".join(f"{lon:.4f}" for _, lon in points)
+
+    weather_url = (
+        f"https://api.open-meteo.com/v1/forecast"
+        f"?latitude={lats}&longitude={lons}"
+        f"&hourly=temperature_2m,temperature_80m,dew_point_2m,visibility,wind_speed_10m,wind_direction_10m"
+        f"&wind_speed_unit=ms&forecast_days=2&timezone=UTC"
+    )
+    aq_url = (
+        f"https://air-quality-api.open-meteo.com/v1/air-quality"
+        f"?latitude={lats}&longitude={lons}&hourly=pm2_5&forecast_days=2&timezone=UTC"
+    )
+
+    w_raw = json.loads(_http_get_text(weather_url, timeout=14))
+    a_raw = json.loads(_http_get_text(aq_url, timeout=14))
+    w_list = w_raw if isinstance(w_raw, list) else [w_raw]
+    a_list = a_raw if isinstance(a_raw, list) else [a_raw]
+
+    now_utc = datetime.now(timezone.utc)
+    return [_parse_open_meteo_pair(w, a, now_utc) for w, a in zip(w_list, a_list)]
+
+
+def fetch_open_meteo(lat: float, lon: float) -> Dict:
+    """Fetch hourly boundary-layer meteorology and PM2.5 for a single point."""
+    return fetch_open_meteo_batch([(lat, lon)])[0]

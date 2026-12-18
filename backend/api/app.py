@@ -8,7 +8,10 @@ from typing import Dict
 
 import boto3
 
-from shared.pipeline import read_latest_snapshot, run_ingestion
+from shared.corridors import CORRIDORS
+from shared.physics import haversine_km
+from shared.pipeline import read_latest_snapshot, run_ingestion, score_point
+from shared.sources import fetch_open_meteo
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 BEDROCK_MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "apac.amazon.nova-micro-v1:0")
@@ -132,6 +135,44 @@ def lambda_handler(event, context):
         if not corridor:
             return _response(404, {"error": f"Unknown corridor_id: {corridor_id}"})
         return _response(200, _generate_bedrock_advisory(corridor))
+
+    if path.endswith("/check-location") and method == "POST":
+        try:
+            lat = float(payload["lat"])
+            lon = float(payload["lon"])
+        except (KeyError, TypeError, ValueError):
+            return _response(400, {"error": "Provide numeric lat and lon"})
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+            return _response(400, {"error": "Coordinates out of range"})
+
+        snapshot = read_latest_snapshot(s3, bucket_name) or {}
+        hotspots = snapshot.get("hotspots", [])
+        met = fetch_open_meteo(lat, lon)
+        ev = score_point(lat, lon, met, hotspots)
+
+        nearest = min(
+            CORRIDORS,
+            key=lambda c: haversine_km(lat, lon, c.midpoint[0], c.midpoint[1]),
+        )
+        dist_km = round(haversine_km(lat, lon, nearest.midpoint[0], nearest.midpoint[1]), 1)
+
+        return _response(
+            200,
+            {
+                "lat": round(lat, 4),
+                "lon": round(lon, 4),
+                "risk_level": ev["risk"]["risk_level"],
+                "risk_score": ev["risk"]["risk_score"],
+                "physics": ev["physics"],
+                "meteorology": ev["meteorology"],
+                "nearest_corridor": {
+                    "id": nearest.id,
+                    "name": nearest.name,
+                    "highway": nearest.highway,
+                    "distance_km": dist_km,
+                },
+            },
+        )
 
     if path.endswith("/subscribe") and method == "POST":
         email = (payload.get("email") or "").strip()

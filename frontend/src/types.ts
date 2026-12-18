@@ -44,6 +44,18 @@ export interface CorridorMeteorology {
   source_status: string;
 }
 
+export interface CorridorSegment {
+  zone: string;
+  label: string;
+  lat: number;
+  lon: number;
+  risk_score: number;
+  risk_level: RiskLevel;
+  inversion_delta_c: number;
+  visibility_m: number;
+  pm25_ugm3: number;
+}
+
 export interface CorridorData {
   id: string;
   name: string;
@@ -58,8 +70,25 @@ export interface CorridorData {
   previous_level: RiskLevel;
   alert_triggered: boolean;
   stale: boolean;
+  peak_zone?: string;
+  segments?: CorridorSegment[];
   physics: CorridorPhysics;
   meteorology: CorridorMeteorology;
+}
+
+export interface LocationCheckResponse {
+  lat: number;
+  lon: number;
+  risk_level: RiskLevel;
+  risk_score: number;
+  physics: CorridorPhysics;
+  meteorology: CorridorMeteorology;
+  nearest_corridor: {
+    id: string;
+    name: string;
+    highway: string;
+    distance_km: number;
+  };
 }
 
 export interface CorridorsSnapshot {

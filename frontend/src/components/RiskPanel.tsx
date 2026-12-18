@@ -246,6 +246,43 @@ export function RiskPanel({
           <div style={{ width: `${pts.pm25}%`, background: FACTOR.pm25.color }} className="transition-[width] duration-500" />
         </div>
         <p className="mt-1.5 text-[12px] text-fog-500">Each colour is one ingredient&rsquo;s share of the 100 points.</p>
+
+        {corridor.segments && corridor.segments.length > 0 && (
+          <div className="mt-4">
+            <div className="mb-1.5 flex items-center justify-between text-[12px] text-fog-500">
+              <span>Route zones (Start &middot; Mid &middot; End)</span>
+              {corridor.peak_zone && (
+                <span>
+                  Worst pocket: <strong className="text-ink">{corridor.peak_zone}</strong>
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {corridor.segments.map((seg) => {
+                const st = RISK[seg.risk_level];
+                const isPeak = seg.label === corridor.peak_zone;
+                return (
+                  <div
+                    key={seg.zone}
+                    className={`rounded-xl border p-2.5 text-[12px] ${
+                      isPeak ? "border-fog-400 bg-fog-50" : "border-fog-200 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate font-semibold text-ink">{seg.label}</span>
+                      <span className="font-display text-[17px] font-bold tabular-nums" style={{ color: st.ink }}>
+                        {seg.risk_score}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-fog-500">
+                      Vis {formatVisibility(seg.visibility_m)} &middot; {signed(seg.inversion_delta_c)}&deg;C
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Air column */}

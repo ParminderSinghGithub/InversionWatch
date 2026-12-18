@@ -1,4 +1,4 @@
-import { BellRing, CircleHelp, RefreshCw } from "lucide-react";
+import { BellRing, CircleHelp, LocateFixed, RefreshCw } from "lucide-react";
 import type { CorridorsSnapshot } from "../types";
 import { formatIST } from "../lib/risk";
 import { Logo } from "./Logo";
@@ -9,9 +9,10 @@ interface HeaderProps {
   onSync: () => void;
   onAlerts: () => void;
   onMethod: () => void;
+  onLocation: () => void;
 }
 
-export function Header({ snapshot, syncing, onSync, onAlerts, onMethod }: HeaderProps) {
+export function Header({ snapshot, syncing, onSync, onAlerts, onMethod, onLocation }: HeaderProps) {
   const firms = snapshot?.firms_meta;
   const firmsLive = firms?.status === "live";
 
@@ -35,6 +36,14 @@ export function Header({ snapshot, syncing, onSync, onAlerts, onMethod }: Header
           </div>
         )}
 
+        <button
+          type="button"
+          onClick={onLocation}
+          className="flex h-9 items-center gap-1.5 rounded-lg border border-fog-300 bg-white px-2.5 text-[13px] font-medium text-fog-700 transition-colors hover:border-fog-500 hover:text-ink"
+        >
+          <LocateFixed className="h-4 w-4 text-[#17705B]" />
+          <span className="hidden md:inline">My location</span>
+        </button>
         <button
           type="button"
           onClick={onMethod}

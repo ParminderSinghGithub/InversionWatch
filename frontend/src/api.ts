@@ -1,4 +1,4 @@
-import type { AdvisoryResponse, CorridorsSnapshot } from "./types";
+import type { AdvisoryResponse, CorridorsSnapshot, LocationCheckResponse } from "./types";
 
 const API_BASE = (
   import.meta.env.VITE_API_URL ||
@@ -38,5 +38,12 @@ export function subscribeAlerts(
   return requestJson("/subscribe", {
     method: "POST",
     body: JSON.stringify({ email }),
+  });
+}
+
+export function checkLocation(lat: number, lon: number): Promise<LocationCheckResponse> {
+  return requestJson<LocationCheckResponse>("/check-location", {
+    method: "POST",
+    body: JSON.stringify({ lat, lon }),
   });
 }

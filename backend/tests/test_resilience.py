@@ -69,7 +69,7 @@ class TestSystemResilience(unittest.TestCase):
         self.assertEqual(alerts, 1)
 
     @patch("shared.pipeline.boto3")
-    @patch("shared.pipeline.fetch_open_meteo")
+    @patch("shared.pipeline.fetch_open_meteo_batch")
     @patch("shared.pipeline.fetch_firms_hotspots")
     def test_s3_snapshot_fallback_on_upstream_outage(
         self, mock_firms, mock_meteo, mock_boto3
