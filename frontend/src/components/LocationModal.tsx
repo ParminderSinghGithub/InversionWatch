@@ -96,7 +96,7 @@ export function LocationModal({ open, onClose, onSelectCorridor }: LocationModal
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-[11px] uppercase tracking-wider text-fog-500">
-                {result.lat}, {result.lon}
+                Exact spot: {result.lat}, {result.lon}
               </div>
               <div className="font-display text-[26px] font-bold leading-tight" style={{ color: tone.ink }}>
                 {tone.label} risk ({result.risk_score}/100)

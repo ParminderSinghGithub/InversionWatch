@@ -33,13 +33,37 @@ def _response(status_code: int, body: Dict) -> Dict:
 def _fallback_advisory(corridor: Dict) -> str:
     p = corridor["physics"]
     m = corridor["meteorology"]
-    return (
-        f"CORRIDOR ADVISORY ({corridor['name']} — {corridor['risk_level']} {corridor['risk_score']}/100): "
-        f"Vertical temperature inversion is {p['inversion_delta_c']:+.1f}°C (T80m {m['temp_80m_c']}°C vs T2m {m['temp_2m_c']}°C) "
-        f"with dew-point depression {p['dew_point_depression_c']:.1f}°C and visibility {m['visibility_m']:.0f} m. "
-        f"{p['upwind_hotspots']} upwind NASA FIRMS hotspot(s) detected; PM2.5 is {m['pm25_ugm3']} µg/m³. "
-        f"Maintain low-beam fog lights, increase following distance, and avoid sudden lane changes."
-    )
+    vis_m = float(m["visibility_m"])
+    vis_text = f"{round(vis_m)} m" if vis_m < 1000 else f"{vis_m / 1000:.1f} km"
+    level = corridor["risk_level"]
+
+    trapped = p["inversion_delta_c"] > 0.5
+    wet = p["dew_point_depression_c"] < 2.0
+    smoky = m["pm25_ugm3"] >= 150
+
+    causes = []
+    if trapped:
+        causes.append("warm air above is trapping cold air near the road")
+    if wet:
+        causes.append("air is nearly saturated with moisture")
+    if p["upwind_hotspots"] > 0:
+        causes.append(f"{p['upwind_hotspots']} nearby fire(s) are blowing smoke toward the route")
+    elif smoky:
+        causes.append("heavy haze is lingering at road level")
+
+    why = "; ".join(causes).capitalize() if causes else "Road conditions are relatively clear right now"
+    peak = f" near {corridor['peak_zone']}" if corridor.get("peak_zone") else ""
+
+    if level == "CRITICAL":
+        action = "Avoid non-essential travel. If already driving, exit safely or use low-beam fog lights at slow speed with hazard awareness."
+    elif level == "HIGH":
+        action = "Slow down, keep headlights on low beam (never high beam in fog), double your following distance, and avoid overtaking."
+    elif level == "MODERATE":
+        action = "Drive with caution: keep low-beam lights ready, watch for sudden fog pockets in low-lying stretches, and leave extra braking space."
+    else:
+        action = "Normal driving conditions, though early-morning fog can still form quickly near open fields and rivers."
+
+    return f"{why}{peak}, with visibility around {vis_text}.\n\n{action}"
 
 
 def _generate_bedrock_advisory(corridor: Dict) -> Dict:
@@ -48,8 +72,8 @@ def _generate_bedrock_advisory(corridor: Dict) -> Dict:
     now_epoch = int(time.time())
 
     item = ddb.get_item(Key={"corridor_id": cid}).get("Item", {})
-    cached_text = item.get("advisory_text", "")
-    cached_epoch = int(item.get("advisory_epoch", 0))
+    cached_text = item.get("advisory_v2_text", "")
+    cached_epoch = int(item.get("advisory_v2_epoch", 0))
     if cached_text and (now_epoch - cached_epoch) < 1800:
         return {"corridor_id": cid, "advisory": cached_text, "model": BEDROCK_MODEL_ID, "cached": True}
 
@@ -83,7 +107,7 @@ def _generate_bedrock_advisory(corridor: Dict) -> Dict:
 
     ddb.update_item(
         Key={"corridor_id": cid},
-        UpdateExpression="SET advisory_text = :t, advisory_epoch = :e",
+        UpdateExpression="SET advisory_v2_text = :t, advisory_v2_epoch = :e",
         ExpressionAttributeValues={":t": advisory_text, ":e": now_epoch},
     )
     return {"corridor_id": cid, "advisory": advisory_text, "model": model_used, "cached": False}

@@ -25,7 +25,8 @@ export function Dialog({ open, onClose, titleId, children, widthClass = "max-w-m
 
     const panel = panelRef.current;
     const focusables = () => Array.from(panel?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-    (panel?.querySelector<HTMLElement>("[data-autofocus]") ?? focusables()[0])?.focus();
+    (panel?.querySelector<HTMLElement>("[data-autofocus]") ?? focusables()[0])?.focus({ preventScroll: true });
+    if (panel) panel.scrollTop = 0;
 
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
