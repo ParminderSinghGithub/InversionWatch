@@ -1,59 +1,17 @@
 export function Logo() {
   return (
-    <div className="flex items-center gap-2.5">
-      <svg
-        width="34"
-        height="34"
-        viewBox="0 0 36 36"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="shrink-0 drop-shadow-[0_0_8px_rgba(245,158,11,0.35)]"
-      >
-        <rect
-          x="1"
-          y="1"
-          width="34"
-          height="34"
-          rx="9"
-          fill="#0B1222"
-          stroke="#1E293B"
-          strokeWidth="1.5"
-        />
-        {/* Warm capping inversion layer */}
-        <path
-          d="M7 13C11.5 10 15.5 15 20 12C23.5 9.8 26.5 11.5 29 13"
-          stroke="#F59E0B"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-        {/* Trapped fog / highway horizon */}
-        <path
-          d="M7 20H29"
-          stroke="#38BDF8"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeDasharray="3 3"
-        />
-        <path
-          d="M9 25.5H27"
-          stroke="#64748B"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-        {/* Thermal hotspot pulse */}
-        <circle cx="26" cy="11" r="2.5" fill="#EF4444" />
+    <div className="flex items-center gap-3">
+      <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true" className="shrink-0">
+        <rect width="40" height="40" rx="10" fill="#0E1A23" />
+        <path d="M7 13H33" stroke="#F3B63F" strokeWidth="2.6" strokeLinecap="round" />
+        <path d="M7 19H27" stroke="#9CC4DE" strokeWidth="2.4" strokeLinecap="round" />
+        <path d="M11 24H33" stroke="#9CC4DE" strokeWidth="2.4" strokeLinecap="round" opacity=".5" />
+        <path d="M7 31H33" stroke="#EAF0F3" strokeWidth="2.2" strokeLinecap="round" strokeDasharray="5 4" />
       </svg>
-      <div>
-        <div className="flex items-center gap-1.5">
-          <span className="text-sm font-bold tracking-tight text-white">
-            InversionWatch
-          </span>
-          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
-            North India
-          </span>
-        </div>
-        <p className="text-[11px] text-slate-400">
-          Super-Fog &amp; Thermal Inversion Radar
+      <div className="leading-none">
+        <div className="font-display text-[25px] font-semibold tracking-[0.005em]">InversionWatch</div>
+        <p className="mt-1 hidden text-[12px] text-fog-500 md:block">
+          Super-fog early warning for North India highways
         </p>
       </div>
     </div>

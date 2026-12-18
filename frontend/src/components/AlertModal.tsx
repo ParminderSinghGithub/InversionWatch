@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { BellRing, CheckCircle2, X } from "lucide-react";
+import { BellRing, CircleCheck } from "lucide-react";
 import { subscribeAlerts } from "../api";
+import { Dialog } from "./Dialog";
 
 interface AlertModalProps {
   open: boolean;
@@ -11,83 +12,105 @@ export function AlertModal({ open, onClose }: AlertModalProps) {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [successMsg, setSuccessMsg] = useState("");
-
-  if (!open) return null;
+  const [done, setDone] = useState<{ email: string; message: string } | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError("");
-    setSuccessMsg("");
     setLoading(true);
     try {
-      const res = await subscribeAlerts(email);
-      setSuccessMsg(res.message);
+      const res = await subscribeAlerts(email.trim());
+      setDone({ email: res.email || email.trim(), message: res.message });
       setEmail("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Subscription failed");
+      setError(err instanceof Error ? err.message : "Subscription failed. Try again in a moment.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-base font-bold text-white">
-            <BellRing className="h-5 w-5 text-amber-400" />
-            Subscribe to Corridor Alerts (Amazon SNS)
+    <Dialog open={open} onClose={onClose} titleId="alert-title">
+      <div className="grid h-11 w-11 place-items-center rounded-xl bg-night text-lamp">
+        <BellRing className="h-5 w-5" />
+      </div>
+      <h2 id="alert-title" className="mt-4 font-display text-[30px] font-semibold leading-none">
+        Get fog alerts by email
+      </h2>
+      <p className="mt-3 max-w-[46ch] text-[14px] leading-relaxed text-fog-700">
+        We email you when any of the 7 highways reaches High or Critical. After an alert, that
+        highway stays quiet for 3 hours unless it gets worse, so your inbox isn&rsquo;t flooded.
+      </p>
+
+      {done ? (
+        <div className="mt-5 rounded-xl border border-[#17705B]/25 bg-[#E6F4EF] p-4" role="status">
+          <div className="flex items-start gap-3">
+            <CircleCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#17705B]" />
+            <div className="text-[13px] leading-relaxed text-[#124F41]">
+              <p className="font-semibold">{done.email} is on the list.</p>
+              <p className="mt-1">{done.message}</p>
+              <p className="mt-1">
+                Amazon SNS sends a confirmation link first. Open it to start receiving alerts.
+              </p>
+            </div>
           </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="mt-4 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setDone(null)}
+              className="rounded-lg border border-[#17705B]/30 px-3 py-1.5 text-[13px] font-medium text-[#124F41] transition-colors hover:bg-white/60"
+            >
+              Add another email
+            </button>
+            <button
+              type="button"
+              data-autofocus
+              onClick={onClose}
+              className="rounded-lg bg-ink px-3.5 py-1.5 text-[13px] font-semibold text-white transition-colors hover:bg-fog-700"
+            >
+              Done
+            </button>
+          </div>
         </div>
-
-        <p className="mt-2 text-xs leading-relaxed text-slate-400">
-          Receive email alerts when any North India corridor escalates to{" "}
-          <strong className="text-orange-300">HIGH</strong> or{" "}
-          <strong className="text-red-400">CRITICAL</strong> super-fog risk
-          (protected by 3-hour hysteresis cooldowns).
-        </p>
-
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+      ) : (
+        <form onSubmit={handleSubmit} className="mt-5">
+          <label htmlFor="alert-email" className="text-[13px] font-medium">
+            Email address
+          </label>
           <input
+            id="alert-email"
+            data-autofocus
             type="email"
             required
-            placeholder="driver-or-commuter@example.com"
+            autoComplete="email"
+            placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+            className="mt-1.5 w-full rounded-lg border border-fog-300 bg-white px-3.5 py-2.5 text-[14px] placeholder:text-fog-500/70 focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/25"
           />
-          {error && <p className="text-xs text-red-400">{error}</p>}
-          {successMsg && (
-            <div className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-300">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{successMsg}</span>
-            </div>
+          {error && (
+            <p role="alert" className="mt-2.5 rounded-lg bg-[#F8DCE4] px-3 py-2 text-[13px] text-[#7C0B2A]">
+              {error}
+            </p>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="mt-5 flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
+              className="rounded-lg px-3.5 py-2 text-[13px] font-medium text-fog-700 transition-colors hover:bg-fog-100"
             >
-              Close
+              Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
+              className="rounded-lg bg-ink px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-fog-700 disabled:opacity-55"
             >
-              {loading ? "Subscribing..." : "Subscribe via SNS"}
+              {loading ? "Subscribing\u2026" : "Subscribe"}
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      )}
+    </Dialog>
   );
 }

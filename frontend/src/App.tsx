@@ -1,159 +1,171 @@
-import { useCallback, useEffect, useState } from "react";
-import { BellRing, RefreshCw, ShieldAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CircleCheck, ShieldAlert, X } from "lucide-react";
 import { fetchAdvisory, fetchCorridors, refreshCorridors } from "./api";
+import type { AdvisoryResponse, CorridorsSnapshot } from "./types";
 import { AlertModal } from "./components/AlertModal";
-import { Logo } from "./components/Logo";
+import type { AdvisoryState } from "./components/Advisory";
+import { CorridorList } from "./components/CorridorList";
+import { Header } from "./components/Header";
 import { MapView } from "./components/MapView";
+import { MethodModal } from "./components/MethodModal";
 import { RiskPanel } from "./components/RiskPanel";
-import type { AdvisoryResponse, CorridorsSnapshot, RiskLevel } from "./types";
 
-const PILL_DOT: Record<RiskLevel, string> = {
-  LOW: "bg-emerald-400",
-  MODERATE: "bg-amber-400",
-  HIGH: "bg-orange-400",
-  CRITICAL: "bg-red-500",
-};
+const POLL_MS = 5 * 60 * 1000;
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<CorridorsSnapshot | null>(null);
-  const [selectedId, setSelectedId] = useState<string>("delhi-agra");
-  const [loading, setLoading] = useState<boolean>(true);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
-  const [error, setError] = useState<string>("");
-  const [advisory, setAdvisory] = useState<AdvisoryResponse | null>(null);
-  const [advisoryLoading, setAdvisoryLoading] = useState<boolean>(false);
-  const [alertOpen, setAlertOpen] = useState<boolean>(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [alertOpen, setAlertOpen] = useState(false);
+  const [methodOpen, setMethodOpen] = useState(false);
 
-  const loadSnapshot = useCallback(async () => {
-    setError("");
-    try {
-      const data = await fetchCorridors();
-      setSnapshot(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load telemetry");
-    } finally {
-      setLoading(false);
-    }
+  const [advisory, setAdvisory] = useState<AdvisoryState>({ loading: false, error: "", data: null });
+  const [advisoryNonce, setAdvisoryNonce] = useState(0);
+  const advisoryCache = useRef(new Map<string, AdvisoryResponse>());
+
+  const applySnapshot = useCallback((data: CorridorsSnapshot) => {
+    setSnapshot(data);
+    // First load opens on the highway with the highest score. After that, the choice is the person's.
+    setSelectedId((current) => {
+      if (current && data.corridors.some((c) => c.id === current)) return current;
+      const top = [...data.corridors].sort((a, b) => b.risk_score - a.risk_score)[0];
+      return top?.id ?? null;
+    });
   }, []);
+
+  const loadSnapshot = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError("");
+      try {
+        applySnapshot(await fetchCorridors());
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Couldn\u2019t load highway data.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applySnapshot]
+  );
 
   useEffect(() => {
     loadSnapshot();
   }, [loadSnapshot]);
 
-  const loadAdvisory = useCallback(async (corridorId: string) => {
-    setAdvisoryLoading(true);
-    try {
-      const res = await fetchAdvisory(corridorId);
-      setAdvisory(res);
-    } catch {
-      // Keep panel usable if advisory call fails transiently
-    } finally {
-      setAdvisoryLoading(false);
-    }
-  }, []);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") loadSnapshot(true);
+    }, POLL_MS);
+    return () => window.clearInterval(id);
+  }, [loadSnapshot]);
 
   useEffect(() => {
-    if (snapshot && selectedId) {
-      loadAdvisory(selectedId);
-    }
-  }, [snapshot, selectedId, loadAdvisory]);
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(""), 3200);
+    return () => window.clearTimeout(id);
+  }, [toast]);
 
-  async function handleRefresh() {
-    setRefreshing(true);
+  const generatedAt = snapshot?.generated_at;
+  useEffect(() => {
+    if (!generatedAt || !selectedId) return;
+    const key = `${selectedId}@${generatedAt}`;
+    const hit = advisoryCache.current.get(key);
+    if (hit) {
+      setAdvisory({ loading: false, error: "", data: hit });
+      return;
+    }
+    let cancelled = false;
+    setAdvisory({ loading: true, error: "", data: null });
+    fetchAdvisory(selectedId)
+      .then((res) => {
+        advisoryCache.current.set(key, res);
+        if (!cancelled) setAdvisory({ loading: false, error: "", data: res });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled)
+          setAdvisory({ loading: false, error: err instanceof Error ? err.message : "failed", data: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, generatedAt, advisoryNonce]);
+
+  async function handleSync() {
+    setSyncing(true);
     setError("");
     try {
       const data = await refreshCorridors();
-      setSnapshot(data);
+      applySnapshot(data);
+      setToast(`Synced ${data.corridors.length} highways`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Refresh failed");
+      setError(err instanceof Error ? err.message : "Sync failed. Try again in a moment.");
     } finally {
-      setRefreshing(false);
+      setSyncing(false);
     }
   }
 
-  const corridors = snapshot?.corridors ?? [];
-  const selectedCorridor =
-    corridors.find((c) => c.id === selectedId) ?? corridors[0] ?? null;
+  const corridors = useMemo(() => snapshot?.corridors ?? [], [snapshot]);
+  const hotspots = useMemo(() => snapshot?.hotspots ?? [], [snapshot]);
+  const selected = corridors.find((c) => c.id === selectedId) ?? null;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#060913] text-slate-100">
-      {/* Top Bar */}
-      <header className="flex items-center justify-between gap-4 border-b border-slate-800/80 bg-slate-950/90 px-4 py-2.5 backdrop-blur">
-        <Logo />
+    <div className="flex min-h-dvh flex-col bg-fog-50 text-ink xl:h-dvh xl:overflow-hidden">
+      <Header
+        snapshot={snapshot}
+        syncing={syncing}
+        onSync={handleSync}
+        onAlerts={() => setAlertOpen(true)}
+        onMethod={() => setMethodOpen(true)}
+      />
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleRefresh}
-            disabled={refreshing || loading}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-700 hover:bg-slate-800 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-            {refreshing ? "Syncing..." : "Sync Live"}
+      {error && snapshot && (
+        <div role="alert" className="flex items-center gap-2 border-b border-[#BE1745]/20 bg-[#F8DCE4] px-4 py-2 text-[13px] text-[#6F0D2A]">
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1">{error} Showing the last data we have.</span>
+          <button type="button" onClick={() => setError("")} aria-label="Dismiss" className="rounded p-1 hover:bg-white/50">
+            <X className="h-4 w-4" />
           </button>
-          <button
-            onClick={() => setAlertOpen(true)}
-            className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-sm shadow-amber-500/20 transition hover:bg-amber-400"
-          >
-            <BellRing className="h-3.5 w-3.5" />
-            Alerts
-          </button>
-        </div>
-      </header>
-
-      {/* Equal-Weight 7-Corridor Selector Strip */}
-      <nav className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-800/70 bg-slate-950/60 px-4 py-2">
-        {corridors.map((c) => {
-          const active = c.id === selectedId;
-          return (
-            <button
-              key={c.id}
-              onClick={() => setSelectedId(c.id)}
-              className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs transition ${
-                active
-                  ? "border-sky-500/70 bg-sky-500/15 text-white shadow-[0_0_12px_rgba(56,189,248,0.12)]"
-                  : "border-slate-800/80 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-white"
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${PILL_DOT[c.risk_level]}`} />
-              <span className="font-semibold">{c.name}</span>
-              <span className="text-[10px] text-slate-400">{c.highway}</span>
-              <span className="font-mono text-[11px] font-bold text-slate-200">
-                {c.risk_score}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
-
-      {error && (
-        <div className="flex items-center gap-2 border-b border-red-500/30 bg-red-500/10 px-4 py-1.5 text-xs text-red-300">
-          <ShieldAlert className="h-4 w-4" />
-          <span>{error}</span>
         </div>
       )}
 
-      {/* Main 1-Screen Split */}
-      <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-12">
-        <section className="min-h-[300px] lg:col-span-7">
-          <MapView
-            corridors={corridors}
-            hotspots={snapshot?.hotspots ?? []}
-            selectedId={selectedId}
-            onSelectCorridor={setSelectedId}
-          />
+      <main className="grid flex-1 grid-cols-1 xl:min-h-0 xl:grid-cols-[304px_minmax(0,1fr)_436px]">
+        <aside aria-label="Highways" className="scroll-thin border-b border-fog-200 xl:overflow-y-auto xl:border-b-0 xl:border-r">
+          <CorridorList corridors={corridors} selectedId={selectedId} loading={loading && !snapshot} onSelect={setSelectedId} />
+        </aside>
+
+        <section aria-label="Map" className="relative h-[58vh] min-h-[380px] xl:h-auto">
+          <MapView corridors={corridors} hotspots={hotspots} selectedId={selectedId} onSelect={setSelectedId} />
         </section>
-        <section className="min-h-0 lg:col-span-5">
+
+        <aside aria-label="Selected highway" className="scroll-thin border-t border-fog-200 bg-white xl:overflow-y-auto xl:border-l xl:border-t-0">
           <RiskPanel
-            corridor={selectedCorridor}
+            corridor={selected}
+            loading={loading}
+            loadError={error}
             snapshotAgeMinutes={snapshot?.snapshot_age_minutes ?? 0}
             firmsStatus={snapshot?.firms_meta?.status ?? "live"}
             advisory={advisory}
-            advisoryLoading={advisoryLoading}
+            onRetryAdvisory={() => setAdvisoryNonce((n) => n + 1)}
+            onRetryLoad={() => loadSnapshot()}
           />
-        </section>
+        </aside>
       </main>
 
+      {toast && (
+        <div
+          role="status"
+          className="toast-in fixed bottom-5 left-1/2 z-40 flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[13px] font-medium text-white shadow-[0_12px_30px_-8px_rgba(14,26,35,0.5)]"
+        >
+          <CircleCheck className="h-4 w-4 text-[#5CC2A5]" />
+          {toast}
+        </div>
+      )}
+
       <AlertModal open={alertOpen} onClose={() => setAlertOpen(false)} />
+      <MethodModal open={methodOpen} onClose={() => setMethodOpen(false)} />
     </div>
   );
 }

@@ -1,246 +1,350 @@
+import { useMemo, useState } from "react";
+import { BellRing, Database, Flame, Navigation, ShieldAlert, Thermometer, Wind, CloudFog, TrendingDown, TrendingUp } from "lucide-react";
+import type { CorridorData } from "../types";
 import {
-  Clock,
-  CloudFog,
-  Compass,
-  Flame,
-  Gauge,
-  Sparkles,
-  Thermometer,
-  Wind,
-} from "lucide-react";
-import type { AdvisoryResponse, CorridorData, RiskLevel } from "../types";
-import { ForecastChart } from "./ForecastChart";
+  FACTOR,
+  RISK,
+  compass,
+  formatIST,
+  formatVisibility,
+  signed,
+  trendOf,
+  visibilityClass,
+} from "../lib/risk";
+import { Advisory, type AdvisoryState } from "./Advisory";
+import { AtmosphereColumn, type AirFrame } from "./AtmosphereColumn";
+import { ForecastStrip } from "./ForecastStrip";
 
 interface RiskPanelProps {
   corridor: CorridorData | null;
+  loading: boolean;
+  loadError: string;
   snapshotAgeMinutes: number;
   firmsStatus: string;
-  advisory: AdvisoryResponse | null;
-  advisoryLoading: boolean;
+  advisory: AdvisoryState;
+  onRetryAdvisory: () => void;
+  onRetryLoad: () => void;
 }
 
-const BADGE_STYLE: Record<RiskLevel, string> = {
-  LOW: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
-  MODERATE: "border-amber-500/40 bg-amber-500/15 text-amber-300",
-  HIGH: "border-orange-500/40 bg-orange-500/15 text-orange-300",
-  CRITICAL: "border-red-500/40 bg-red-500/15 text-red-300",
-};
-
-function compassLabel(deg: number): string {
-  const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-  return dirs[Math.round(deg / 45) % 8];
+function caption(f: AirFrame): string {
+  if (f.deltaC > 0 && f.dewDepC < 2 && f.visibilityM < 1000)
+    return "Warm air is capping saturated cold air. Fog is trapped at road level.";
+  if (f.deltaC > 0 && f.dewDepC < 2) return "Warm air sits over nearly saturated air. Fog can form quickly here.";
+  if (f.deltaC >= 1.5) return "Warm air sits over cold air, so smoke and moisture stay near the road.";
+  if (f.deltaC > 0) return "A weak inversion. Some trapping, but air can still mix.";
+  return "No inversion at this hour, so air near the road can mix upward.";
 }
 
-function ScoreBar({ value, color }: { value: number; color: string }) {
+interface FactorRowProps {
+  color: string;
+  icon: React.ReactNode;
+  title: string;
+  weight: number;
+  value: string;
+  detail: React.ReactNode;
+  score: number;
+}
+
+function FactorRow({ color, icon, title, weight, value, detail, score }: FactorRowProps) {
+  const pts = (weight / 100) * score;
   return (
-    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
-      <div
-        className={`h-full rounded-full transition-all duration-500 ${color}`}
-        style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
-      />
-    </div>
+    <li className="py-3.5 first:pt-0 last:pb-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="flex items-center gap-2 text-[14px] font-semibold">
+          <span style={{ color }}>{icon}</span>
+          {title}
+          <span className="text-[12px] font-normal text-fog-500">{weight}% of score</span>
+        </span>
+        <span className="font-display text-[22px] font-semibold leading-none tabular-nums">{value}</span>
+      </div>
+      <div className="mt-1 text-[12px] text-fog-500">{detail}</div>
+      <div className="mt-2 flex items-center gap-3">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-fog-100" role="img" aria-label={`${title} sub-score ${Math.round(score)} out of 100`}>
+          <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.min(100, Math.max(0, score))}%`, background: color }} />
+        </div>
+        <span className="w-[66px] whitespace-nowrap text-right text-[12px] font-medium tabular-nums text-fog-700">
+          +{pts.toFixed(1)} pts
+        </span>
+      </div>
+    </li>
   );
 }
 
 export function RiskPanel({
   corridor,
+  loading,
+  loadError,
   snapshotAgeMinutes,
   firmsStatus,
   advisory,
-  advisoryLoading,
+  onRetryAdvisory,
+  onRetryLoad,
 }: RiskPanelProps) {
+  const [pick, setPick] = useState<{ id: string; key: string } | null>(null);
+
+  const frames = useMemo<AirFrame[]>(() => {
+    if (!corridor) return [];
+    const m = corridor.meteorology;
+    const now: AirFrame = {
+      key: "now",
+      label: "Now",
+      timeIso: m.forecast_time_utc,
+      deltaC: corridor.physics.inversion_delta_c,
+      dewDepC: corridor.physics.dew_point_depression_c,
+      visibilityM: m.visibility_m,
+      pm25: m.pm25_ugm3,
+      temp2mC: m.temp_2m_c,
+      temp80mC: m.temp_80m_c,
+    };
+    const next = (m.forecast_6h ?? [])
+      .filter((p) => p.time_utc !== m.forecast_time_utc)
+      .map<AirFrame>((p) => ({
+        key: p.time_utc,
+        label: formatIST(p.time_utc),
+        timeIso: p.time_utc,
+        deltaC: p.inversion_delta_c,
+        dewDepC: p.dew_depression_c,
+        visibilityM: p.visibility_m,
+        pm25: p.pm25_ugm3,
+      }));
+    return [now, ...next];
+  }, [corridor]);
+
   if (!corridor) {
     return (
-      <div className="flex h-full items-center justify-center rounded-2xl border border-slate-800/80 bg-slate-900/60 p-6 text-sm text-slate-400 backdrop-blur">
-        Loading corridor telemetry...
+      <div className="p-5">
+        {loadError && !loading ? (
+          <div role="alert" className="rounded-2xl border border-[#BE1745]/25 bg-[#F8DCE4] p-5">
+            <ShieldAlert className="h-5 w-5 text-[#9B0F36]" />
+            <h2 className="mt-3 font-display text-[26px] font-semibold leading-none">Can&rsquo;t reach the InversionWatch API</h2>
+            <p className="mt-2 text-[13px] text-[#6F0D2A]">{loadError}</p>
+            <button
+              type="button"
+              onClick={onRetryLoad}
+              className="mt-4 rounded-lg bg-ink px-3.5 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-fog-700"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div aria-busy="true" aria-label="Loading highway readings" className="space-y-4">
+            <div className="skeleton h-4 w-24" />
+            <div className="skeleton h-9 w-3/4" />
+            <div className="skeleton h-24 w-full" />
+            <div className="skeleton h-[340px] w-full" />
+            <div className="skeleton h-40 w-full" />
+          </div>
+        )}
       </div>
     );
   }
 
-  const { physics: p, meteorology: m } = corridor;
+  const p = corridor.physics;
+  const m = corridor.meteorology;
+  const tone = RISK[corridor.risk_level];
+  const trend = trendOf(corridor.previous_level, corridor.risk_level);
+  const fallback = corridor.stale || firmsStatus !== "live";
 
-  // Weighted contributions matching backend formula (35% inv, 35% fog, 20% smoke, 10% pm25)
-  const wInv = Math.round(0.35 * p.inversion_score * 10) / 10;
-  const wFog = Math.round(0.35 * p.superfog_score * 10) / 10;
-  const wSmoke = Math.round(0.2 * p.upwind_smoke_score * 10) / 10;
-  const wPm = Math.round(0.1 * p.pm25_score * 10) / 10;
+  const activeKey = pick && pick.id === corridor.id && frames.some((f) => f.key === pick.key) ? pick.key : "now";
+  const frame = frames.find((f) => f.key === activeKey) ?? frames[0];
+  const visCls = visibilityClass(frame.visibilityM);
+
+  const pts = {
+    inversion: (FACTOR.inversion.weight / 100) * p.inversion_score,
+    fog: (FACTOR.fog.weight / 100) * p.superfog_score,
+    smoke: (FACTOR.smoke.weight / 100) * p.upwind_smoke_score,
+    pm25: (FACTOR.pm25.weight / 100) * p.pm25_score,
+  };
+
+  const changeText =
+    trend === "up"
+      ? `Up from ${RISK[corridor.previous_level].label}`
+      : trend === "down"
+        ? `Down from ${RISK[corridor.previous_level].label}`
+        : `Holding at ${tone.label}`;
 
   return (
-    <div className="flex h-full flex-col gap-2.5 overflow-y-auto pr-1">
-      {/* Header & Score Summary */}
-      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/75 p-4 backdrop-blur-md">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-sky-400">
-              <span>{corridor.highway}</span>
-              <span className="text-slate-600">•</span>
-              <span>{corridor.length_km} km</span>
-            </div>
-            <h2 className="mt-0.5 text-lg font-bold tracking-tight text-white">
-              {corridor.name}
-            </h2>
-            <p className="text-[11px] text-slate-400">
-              {corridor.start_label} → {corridor.end_label} · Peak Window{" "}
-              {m.forecast_time_utc.slice(11, 16)} UTC
-            </p>
-          </div>
-
-          <div className="text-right">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
-                BADGE_STYLE[corridor.risk_level]
-              }`}
-            >
-              <Gauge className="h-3.5 w-3.5" />
-              {corridor.risk_level} · {corridor.risk_score}
-            </span>
-            <div className="mt-1.5 flex items-center justify-end gap-1 text-[11px] text-slate-400">
-              <Clock className="h-3 w-3" />
-              {corridor.stale || firmsStatus !== "live" ? (
-                <span className="text-amber-300">
-                  S3 Backup ({snapshotAgeMinutes}m old)
-                </span>
-              ) : (
-                <span className="text-emerald-400">
-                  Live ({snapshotAgeMinutes}m ago)
-                </span>
-              )}
-            </div>
-          </div>
+    <div className="space-y-6 p-5">
+      {/* Identity */}
+      <header>
+        <div className="flex items-center gap-2 text-[13px] text-fog-500">
+          <span className="rounded-md border border-fog-300 px-1.5 py-px font-display text-[16px] font-semibold text-ink">
+            {corridor.highway}
+          </span>
+          <span>{corridor.length_km} km</span>
         </div>
-
-        {/* Score Attribution Breakdown Bar */}
+        <h2 className="mt-2 font-display text-[38px] font-semibold leading-none">{corridor.name}</h2>
+        <p className="mt-1.5 text-[13px] text-fog-500">
+          {corridor.start_label} to {corridor.end_label}
+        </p>
         <div className="mt-3">
-          <div className="mb-1 flex items-center justify-between text-[10px] text-slate-400">
-            <span>Risk Attribution ({corridor.risk_score}/100)</span>
-            <span>
-              Hysteresis: <strong className="text-slate-200">{corridor.previous_level}</strong> →{" "}
-              <strong className="text-slate-200">{corridor.risk_level}</strong>
+          {fallback ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBF0D6] px-2.5 py-1 text-[12px] font-medium text-[#6B4300]">
+              <Database className="h-3.5 w-3.5" />
+              Fallback snapshot from S3, {snapshotAgeMinutes} min old
             </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EF] px-2.5 py-1 text-[12px] font-medium text-[#124F41]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#2E9E83]" />
+              Live data, {snapshotAgeMinutes} min old
+            </span>
+          )}
+        </div>
+      </header>
+
+      {/* Score */}
+      <section aria-label="Risk score">
+        <div className="flex items-center gap-4">
+          <div
+            className="flex h-[92px] w-[104px] shrink-0 flex-col items-center justify-center rounded-xl"
+            style={{
+              background: tone.fill,
+              color: tone.on,
+              boxShadow: `inset 0 0 0 4px ${tone.fill}, inset 0 0 0 6px ${tone.on}CC`,
+            }}
+          >
+            <span className="font-display text-[60px] font-bold leading-[0.9] tabular-nums">{corridor.risk_score}</span>
+            <span className="mt-1 text-[11px] opacity-85">out of 100</span>
           </div>
-          <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-800">
-            <div
-              className="bg-amber-400 transition-all duration-500"
-              style={{ width: `${wInv}%` }}
-              title={`Inversion: +${wInv}`}
-            />
-            <div
-              className="bg-sky-400 transition-all duration-500"
-              style={{ width: `${wFog}%` }}
-              title={`Super-Fog: +${wFog}`}
-            />
-            <div
-              className="bg-orange-400 transition-all duration-500"
-              style={{ width: `${wSmoke}%` }}
-              title={`Upwind Fires: +${wSmoke}`}
-            />
-            <div
-              className="bg-purple-400 transition-all duration-500"
-              style={{ width: `${wPm}%` }}
-              title={`PM2.5: +${wPm}`}
-            />
+          <div className="min-w-0">
+            <div className="font-display text-[36px] font-semibold leading-none" style={{ color: tone.ink }}>
+              {tone.label} risk
+            </div>
+            <div className="mt-1.5 flex items-center gap-1.5 text-[13px] text-fog-700">
+              {trend === "up" && <TrendingUp className="h-4 w-4" style={{ color: tone.ink }} />}
+              {trend === "down" && <TrendingDown className="h-4 w-4" style={{ color: tone.ink }} />}
+              {changeText}
+            </div>
+            {corridor.alert_triggered && (
+              <div className="mt-1.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-fog-700">
+                <BellRing className="h-3.5 w-3.5" style={{ color: "#B7791A" }} />
+                Alert email sent this cycle
+              </div>
+            )}
           </div>
         </div>
-      </div>
 
-      {/* 4 Core Physics Cards */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/75 p-3 backdrop-blur">
-          <div className="flex items-center justify-between text-xs">
-            <span className="flex items-center gap-1.5 font-medium text-slate-200">
-              <Thermometer className="h-3.5 w-3.5 text-amber-400" />
-              Trap Lid (ΔT)
-            </span>
-            <span className="font-mono font-bold text-amber-300">
-              {p.inversion_delta_c >= 0 ? "+" : ""}
-              {p.inversion_delta_c}°C
-            </span>
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            80m: {m.temp_80m_c}°C · 2m: {m.temp_2m_c}°C
-          </div>
-          <ScoreBar value={p.inversion_score} color="bg-amber-400" />
+        <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-fog-100" role="img" aria-label="Where the score comes from">
+          <div style={{ width: `${pts.inversion}%`, background: FACTOR.inversion.color }} className="transition-[width] duration-500" />
+          <div style={{ width: `${pts.fog}%`, background: FACTOR.fog.color }} className="transition-[width] duration-500" />
+          <div style={{ width: `${pts.smoke}%`, background: FACTOR.smoke.color }} className="transition-[width] duration-500" />
+          <div style={{ width: `${pts.pm25}%`, background: FACTOR.pm25.color }} className="transition-[width] duration-500" />
         </div>
+        <p className="mt-1.5 text-[12px] text-fog-500">Each colour is one ingredient&rsquo;s share of the 100 points.</p>
+      </section>
 
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/75 p-3 backdrop-blur">
-          <div className="flex items-center justify-between text-xs">
-            <span className="flex items-center gap-1.5 font-medium text-slate-200">
-              <CloudFog className="h-3.5 w-3.5 text-sky-400" />
-              Super-Fog (T−Td)
-            </span>
-            <span className="font-mono font-bold text-sky-300">
-              {p.dew_point_depression_c}°C
-            </span>
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            Vis: {(m.visibility_m / 1000).toFixed(1)} km · {m.wind_speed_ms} m/s
-          </div>
-          <ScoreBar value={p.superfog_score} color="bg-sky-400" />
-        </div>
-
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/75 p-3 backdrop-blur">
-          <div className="flex items-center justify-between text-xs">
-            <span className="flex items-center gap-1.5 font-medium text-slate-200">
-              <Flame className="h-3.5 w-3.5 text-orange-400" />
-              Upwind Fires
-            </span>
-            <span className="font-mono font-bold text-orange-300">
-              {p.upwind_hotspots} / {p.nearby_hotspots}
-            </span>
-          </div>
-          <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
-            <span>FRP: {p.weighted_frp_mw} MW</span>
-            <span className="flex items-center gap-1 text-slate-300">
-              <Compass
-                className="h-3 w-3 text-orange-300"
-                style={{ transform: `rotate(${m.wind_direction_deg}deg)` }}
-              />
-              {compassLabel(m.wind_direction_deg)} ({m.wind_direction_deg}°)
-            </span>
-          </div>
-          <ScoreBar value={p.upwind_smoke_score} color="bg-orange-400" />
-        </div>
-
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/75 p-3 backdrop-blur">
-          <div className="flex items-center justify-between text-xs">
-            <span className="flex items-center gap-1.5 font-medium text-slate-200">
-              <Wind className="h-3.5 w-3.5 text-purple-400" />
-              Trapped PM2.5
-            </span>
-            <span className="font-mono font-bold text-purple-300">
-              {m.pm25_ugm3} µg/m³
-            </span>
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            Dew Pt: {m.dew_point_2m_c}°C · {corridor.alert_triggered ? "Alert Sent" : "Cooldown OK"}
-          </div>
-          <ScoreBar value={p.pm25_score} color="bg-purple-400" />
-        </div>
-      </div>
-
-      {/* 6-Hour Forward Forecast Trend */}
-      {m.forecast_6h && <ForecastChart points={m.forecast_6h} />}
-
-      {/* Grounded Route Advisory */}
-      <div className="rounded-xl border border-slate-800/80 bg-slate-900/75 p-3.5 backdrop-blur">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-            <Sparkles className="h-3.5 w-3.5" />
-            Route Safety Brief
-          </div>
-          <span className="text-[10px] text-slate-500">
-            {advisory?.model === "apac.amazon.nova-micro-v1:0"
-              ? "Amazon Bedrock · Nova Micro"
-              : "Physics-Grounded Advisor"}
+      {/* Air column */}
+      <section aria-labelledby="air-title" className="rounded-2xl bg-night p-4 text-white">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 id="air-title" className="font-display text-[24px] font-semibold leading-none">
+            Air above the road
+          </h3>
+          <span className="text-[12px] text-[#9DB0BD] tabular-nums">
+            {activeKey === "now" ? "Now at " : "Forecast for "}
+            {formatIST(frame.timeIso)} IST
           </span>
         </div>
-
-        <p className="mt-2 text-xs leading-relaxed text-slate-200">
-          {advisoryLoading && (!advisory || advisory.corridor_id !== corridor.id)
-            ? "Generating route safety brief..."
-            : advisory?.advisory || "Telemetry synced."}
+        <p className="mt-1.5 min-h-[38px] text-[13px] leading-snug text-[#C3D0D9]" aria-live="polite">
+          {caption(frame)}
         </p>
-      </div>
+
+        <div className="mt-3">
+          <AtmosphereColumn
+            frame={frame}
+            windSpeedMs={m.wind_speed_ms}
+            smokeScore={p.upwind_smoke_score}
+            upwindHotspots={p.upwind_hotspots}
+          />
+        </div>
+
+        <dl className="mt-3 grid grid-cols-4 gap-2 border-y border-white/10 py-3 text-center">
+          {[
+            ["Inversion", `${signed(frame.deltaC)}\u00b0C`, "#F3B63F"],
+            ["T\u2212Td", `${frame.dewDepC}\u00b0C`, frame.dewDepC < 2 ? "#9CC4DE" : "#E9F0F4"],
+            ["Visibility", formatVisibility(frame.visibilityM), visCls.color],
+            ["PM2.5", `${Math.round(frame.pm25)}`, "#E9F0F4"],
+          ].map(([label, value, color]) => (
+            <div key={label}>
+              <dt className="text-[11px] text-[#9DB0BD]">{label}</dt>
+              <dd className="font-display text-[24px] font-semibold leading-tight tabular-nums" style={{ color }}>
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-2 text-[12px] font-medium" style={{ color: visCls.color }}>
+          {visCls.label}
+        </p>
+
+        {frames.length > 1 && (
+          <div className="mt-3">
+            <h4 className="mb-1 text-[12px] font-semibold text-[#C3D0D9]">Next 6 hours. Pick an hour.</h4>
+            <ForecastStrip frames={frames} activeKey={activeKey} onSelect={(key) => setPick({ id: corridor.id, key })} />
+          </div>
+        )}
+      </section>
+
+      {/* Why this score */}
+      <section aria-labelledby="why-title">
+        <h3 id="why-title" className="font-display text-[24px] font-semibold leading-none">
+          Why this score
+        </h3>
+        <ul className="mt-4 divide-y divide-fog-200">
+          <FactorRow
+            color={FACTOR.inversion.color}
+            icon={<Thermometer className="h-4 w-4" />}
+            title={FACTOR.inversion.label}
+            weight={FACTOR.inversion.weight}
+            value={`${signed(p.inversion_delta_c)}\u00b0C`}
+            detail={`${m.temp_80m_c}\u00b0C at 80 m over ${m.temp_2m_c}\u00b0C at 2 m`}
+            score={p.inversion_score}
+          />
+          <FactorRow
+            color={FACTOR.fog.color}
+            icon={<CloudFog className="h-4 w-4" />}
+            title={FACTOR.fog.label}
+            weight={FACTOR.fog.weight}
+            value={`${p.dew_point_depression_c}\u00b0C`}
+            detail={`Gap to dew point, with visibility at ${formatVisibility(m.visibility_m)}`}
+            score={p.superfog_score}
+          />
+          <FactorRow
+            color={FACTOR.smoke.color}
+            icon={<Flame className="h-4 w-4" />}
+            title={FACTOR.smoke.label}
+            weight={FACTOR.smoke.weight}
+            value={`${p.upwind_hotspots} of ${p.nearby_hotspots}`}
+            detail={
+              <span className="flex flex-col gap-0.5">
+                <span>
+                  fires are upwind, {p.weighted_frp_mw} MW weighted
+                  {p.freshest_hotspot_age_h != null ? `, newest ${Math.round(p.freshest_hotspot_age_h)} h old` : ""}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Navigation
+                    className="h-3 w-3"
+                    aria-hidden="true"
+                    style={{ transform: `rotate(${(m.wind_direction_deg + 180) % 360}deg)` }}
+                  />
+                  Wind from {compass(m.wind_direction_deg)} at {m.wind_speed_ms} m/s
+                </span>
+              </span>
+            }
+            score={p.upwind_smoke_score}
+          />
+          <FactorRow
+            color={FACTOR.pm25.color}
+            icon={<Wind className="h-4 w-4" />}
+            title={FACTOR.pm25.label}
+            weight={FACTOR.pm25.weight}
+            value={`${Math.round(m.pm25_ugm3)} \u00b5g/m\u00b3`}
+            detail={`Dew point ${m.dew_point_2m_c}\u00b0C, wind ${m.wind_speed_ms} m/s`}
+            score={p.pm25_score}
+          />
+        </ul>
+      </section>
+
+      <Advisory state={advisory} onRetry={onRetryAdvisory} />
     </div>
   );
 }

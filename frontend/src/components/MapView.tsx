@@ -1,75 +1,158 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
+import { Eye, EyeOff, Maximize2 } from "lucide-react";
 import type { CorridorData, Hotspot, RiskLevel } from "../types";
+import { LEVELS, RISK } from "../lib/risk";
 
 interface MapViewProps {
   corridors: CorridorData[];
   hotspots: Hotspot[];
-  selectedId: string;
-  onSelectCorridor: (id: string) => void;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
 }
 
-const RISK_HEX: Record<RiskLevel, string> = {
-  LOW: "#10b981",
-  MODERATE: "#f59e0b",
-  HIGH: "#f97316",
-  CRITICAL: "#ef4444",
-};
+const STYLE_URL = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
+const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
-const CARTO_DARK_STYLE =
-  "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+type LngLat = [number, number];
 
-export function MapView({
-  corridors,
-  hotspots,
-  selectedId,
-  onSelectCorridor,
-}: MapViewProps) {
+/** The point halfway along a polyline, so the badge always sits on the road. */
+function midAlong(coords: LngLat[]): LngLat {
+  if (coords.length === 1) return coords[0];
+  const seg = coords.slice(1).map((c, i) => Math.hypot(c[0] - coords[i][0], c[1] - coords[i][1]));
+  let half = seg.reduce((a, b) => a + b, 0) / 2;
+  for (let i = 0; i < seg.length; i++) {
+    if (half <= seg[i]) {
+      const t = seg[i] ? half / seg[i] : 0;
+      return [coords[i][0] + (coords[i + 1][0] - coords[i][0]) * t, coords[i][1] + (coords[i + 1][1] - coords[i][1]) * t];
+    }
+    half -= seg[i];
+  }
+  return coords[coords.length - 1];
+}
+
+function boundsOf(list: CorridorData[]): maplibregl.LngLatBounds | null {
+  const b = new maplibregl.LngLatBounds();
+  let n = 0;
+  list.forEach((c) =>
+    c.coordinates.forEach((pt) => {
+      b.extend(pt as LngLat);
+      n++;
+    })
+  );
+  return n >= 2 ? b : null;
+}
+
+function popupContent(p: Record<string, unknown>): HTMLElement {
+  const root = document.createElement("div");
+  const title = document.createElement("strong");
+  title.textContent = "Fire hotspot (NASA FIRMS)";
+  root.appendChild(title);
+  const rows: [string, string][] = [
+    ["Fire power", `${p.frp} MW`],
+    ["Brightness", `${p.bright_ti4} K`],
+    ["Confidence", String(p.confidence)],
+    ["Detected", `${Math.round(Number(p.age_hours) * 10) / 10} h ago`],
+  ];
+  rows.forEach(([k, v]) => {
+    const line = document.createElement("div");
+    const key = document.createElement("span");
+    key.textContent = `${k}: `;
+    line.appendChild(key);
+    line.appendChild(document.createTextNode(v));
+    root.appendChild(line);
+  });
+  return root;
+}
+
+export function MapView({ corridors, hotspots, selectedId, onSelect }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const markersRef = useRef(new Map<string, { marker: maplibregl.Marker; btn: HTMLButtonElement }>());
   const readyRef = useRef(false);
+  const corridorsRef = useRef(corridors);
+  const selectedRef = useRef(selectedId);
+  const onSelectRef = useRef(onSelect);
+  const hoverRef = useRef<string | null>(null);
 
+  const [ready, setReady] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
+  const [showFires, setShowFires] = useState(true);
+
+  corridorsRef.current = corridors;
+  selectedRef.current = selectedId;
+  onSelectRef.current = onSelect;
+
+  function fitSelected(duration = 700) {
+    const map = mapRef.current;
+    if (!map) return;
+    const c = corridorsRef.current.find((x) => x.id === selectedRef.current);
+    const b = c ? boundsOf([c]) : null;
+    if (b) map.fitBounds(b, { padding: { top: 70, bottom: 70, left: 70, right: 70 }, maxZoom: 9, duration });
+  }
+
+  function fitAll() {
+    const map = mapRef.current;
+    const b = boundsOf(corridorsRef.current);
+    if (map && b) map.fitBounds(b, { padding: 60, maxZoom: 8, duration: 700 });
+  }
+
+  /* one-time map setup */
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
+    const markers = markersRef.current;
 
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: CARTO_DARK_STYLE,
-      center: [77.3, 28.9],
-      zoom: 6.2,
-      attributionControl: false,
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: STYLE_URL,
+        center: [77.2, 29.0],
+        zoom: 5.8,
+        attributionControl: false,
+        dragRotate: false,
+      });
+    } catch {
+      setMapFailed(true);
+      return;
+    }
+    map.touchZoomRotate.disableRotation();
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
+
+    map.on("error", () => {
+      if (!readyRef.current) setMapFailed(true);
     });
 
-    map.addControl(new maplibregl.NavigationControl(), "top-left");
-
     map.on("load", () => {
-      map.addSource("corridors", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-      });
+      map.addSource("corridors", { type: "geojson", data: EMPTY });
+      map.addSource("hotspots", { type: "geojson", data: EMPTY });
 
-      map.addSource("endpoints", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-      });
-
-      map.addSource("hotspots", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-      });
+      const selectedExpr: maplibregl.ExpressionSpecification = ["==", ["get", "selected"], true];
 
       map.addLayer({
-        id: "corridors-glow",
+        id: "corridors-casing",
+        type: "line",
+        source: "corridors",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#ffffff",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 5, ["case", selectedExpr, 9, 6.5], 9, ["case", selectedExpr, 13, 10]],
+          "line-opacity": 0.95,
+        },
+      });
+      map.addLayer({
+        id: "corridors-halo",
         type: "line",
         source: "corridors",
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": ["get", "color"],
-          "line-width": ["case", ["==", ["get", "selected"], true], 14, 0],
-          "line-opacity": 0.28,
+          "line-width": ["case", selectedExpr, 22, 0],
+          "line-blur": 8,
+          "line-opacity": 0.35,
         },
       });
-
       map.addLayer({
         id: "corridors-line",
         type: "line",
@@ -77,169 +160,217 @@ export function MapView({
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": ["get", "color"],
-          "line-width": ["case", ["==", ["get", "selected"], true], 5.5, 3],
-          "line-opacity": ["case", ["==", ["get", "selected"], true], 0.98, 0.72],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 5, ["case", selectedExpr, 5.5, 3.5], 9, ["case", selectedExpr, 8, 5.5]],
         },
       });
-
       map.addLayer({
-        id: "endpoints-circle",
-        type: "circle",
-        source: "endpoints",
-        paint: {
-          "circle-radius": 4.5,
-          "circle-color": "#0f172a",
-          "circle-stroke-color": ["get", "color"],
-          "circle-stroke-width": 2,
-        },
+        id: "corridors-hit",
+        type: "line",
+        source: "corridors",
+        paint: { "line-color": "#000", "line-width": 22, "line-opacity": 0 },
       });
-
       map.addLayer({
-        id: "hotspots-circle",
+        id: "hotspots-halo",
         type: "circle",
         source: "hotspots",
         paint: {
-          "circle-radius": [
-            "interpolate",
-            ["linear"],
-            ["get", "frp"],
-            1,
-            4,
-            30,
-            8,
-            100,
-            13,
-          ],
-          "circle-color": "#fb923c",
-          "circle-stroke-color": "#ef4444",
-          "circle-stroke-width": 1.5,
-          "circle-opacity": 0.82,
+          "circle-radius": ["interpolate", ["linear"], ["get", "frp"], 1, 9, 30, 16, 100, 24],
+          "circle-color": "#E5572B",
+          "circle-opacity": 0.2,
+          "circle-blur": 0.8,
+        },
+      });
+      map.addLayer({
+        id: "hotspots-core",
+        type: "circle",
+        source: "hotspots",
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["get", "frp"], 1, 3, 30, 5.5, 100, 8],
+          "circle-color": "#F0693F",
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 1.4,
+          "circle-opacity": 0.95,
         },
       });
 
-      map.on("click", "corridors-line", (e) => {
-        const id = e.features?.[0]?.properties?.id;
-        if (id) onSelectCorridor(id);
+      map.on("click", "corridors-hit", (e) => {
+        const id = e.features?.[0]?.properties?.id as string | undefined;
+        if (!id) return;
+        onSelectRef.current(id);
+        if (id === selectedRef.current) fitSelected();
       });
-
-      map.on("mouseenter", "corridors-line", () => {
+      map.on("mousemove", "corridors-hit", (e) => {
         map.getCanvas().style.cursor = "pointer";
+        const id = (e.features?.[0]?.properties?.id as string | undefined) ?? null;
+        if (id !== hoverRef.current) {
+          hoverRef.current = id;
+          const el = id ? markers.get(id)?.btn : null;
+          markers.forEach((m) => m.btn.classList.remove("ring-hover"));
+          el?.classList.add("ring-hover");
+        }
       });
-      map.on("mouseleave", "corridors-line", () => {
+      map.on("mouseleave", "corridors-hit", () => {
         map.getCanvas().style.cursor = "";
+        hoverRef.current = null;
+        markers.forEach((m) => m.btn.classList.remove("ring-hover"));
       });
 
-      map.on("click", "hotspots-circle", (e) => {
+      map.on("mouseenter", "hotspots-core", () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", "hotspots-core", () => (map.getCanvas().style.cursor = ""));
+      map.on("click", "hotspots-core", (e) => {
         const f = e.features?.[0];
         if (!f || f.geometry.type !== "Point") return;
-        const p = f.properties || {};
-        new maplibregl.Popup()
-          .setLngLat(f.geometry.coordinates as [number, number])
-          .setHTML(
-            `<div class="space-y-1">
-              <div class="font-semibold text-orange-400">NASA FIRMS VIIRS Hotspot</div>
-              <div>FRP: <b>${p.frp} MW</b> · Bright TI4: <b>${p.bright_ti4} K</b></div>
-              <div>Confidence: <b>${p.confidence}</b> · Age: <b>${p.age_hours}h</b></div>
-            </div>`
-          )
+        new maplibregl.Popup({ closeButton: false, offset: 10, className: "iw-popup" })
+          .setLngLat(f.geometry.coordinates as LngLat)
+          .setDOMContent(popupContent(f.properties || {}))
           .addTo(map);
       });
 
       readyRef.current = true;
+      setReady(true);
     });
 
     mapRef.current = map;
     return () => {
       readyRef.current = false;
+      markers.forEach((m) => m.marker.remove());
+      markers.clear();
       map.remove();
       mapRef.current = null;
     };
-  }, [onSelectCorridor]);
+  }, []);
 
+  /* data, badges */
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !readyRef.current) return;
-
-    const corridorFeatures = corridors.map((c) => ({
-      type: "Feature" as const,
-      properties: {
-        id: c.id,
-        name: c.name,
-        color: RISK_HEX[c.risk_level],
-        selected: c.id === selectedId,
-      },
-      geometry: {
-        type: "LineString" as const,
-        coordinates: c.coordinates,
-      },
-    }));
-
-    const endpointFeatures = corridors.flatMap((c) => {
-      const start = c.coordinates[0];
-      const end = c.coordinates[c.coordinates.length - 1];
-      return [start, end].filter(Boolean).map((coord) => ({
-        type: "Feature" as const,
-        properties: { color: RISK_HEX[c.risk_level] },
-        geometry: { type: "Point" as const, coordinates: coord },
-      }));
-    });
-
-    const hotspotFeatures = hotspots.map((h) => ({
-      type: "Feature" as const,
-      properties: {
-        frp: h.frp,
-        bright_ti4: h.bright_ti4,
-        confidence: h.confidence,
-        age_hours: h.age_hours,
-      },
-      geometry: {
-        type: "Point" as const,
-        coordinates: [h.lon, h.lat],
-      },
-    }));
+    if (!map || !ready) return;
 
     (map.getSource("corridors") as maplibregl.GeoJSONSource | undefined)?.setData({
       type: "FeatureCollection",
-      features: corridorFeatures,
-    });
-    (map.getSource("endpoints") as maplibregl.GeoJSONSource | undefined)?.setData({
-      type: "FeatureCollection",
-      features: endpointFeatures,
+      features: corridors.map((c) => ({
+        type: "Feature",
+        properties: { id: c.id, color: RISK[c.risk_level].fill, selected: c.id === selectedId },
+        geometry: { type: "LineString", coordinates: c.coordinates },
+      })),
     });
     (map.getSource("hotspots") as maplibregl.GeoJSONSource | undefined)?.setData({
       type: "FeatureCollection",
-      features: hotspotFeatures,
+      features: hotspots.map((h) => ({
+        type: "Feature",
+        properties: { frp: h.frp, bright_ti4: h.bright_ti4, confidence: h.confidence, age_hours: h.age_hours },
+        geometry: { type: "Point", coordinates: [h.lon, h.lat] },
+      })),
     });
 
-    const active = corridors.find((c) => c.id === selectedId);
-    if (active && active.coordinates.length >= 2) {
-      const bounds = new maplibregl.LngLatBounds();
-      active.coordinates.forEach((pt) => bounds.extend(pt));
-      map.fitBounds(bounds, { padding: 80, duration: 750, maxZoom: 9.0 });
-    }
-  }, [corridors, hotspots, selectedId]);
+    const markers = markersRef.current;
+    const live = new Set(corridors.map((c) => c.id));
+    markers.forEach((m, id) => {
+      if (!live.has(id)) {
+        m.marker.remove();
+        markers.delete(id);
+      }
+    });
+
+    corridors.forEach((c) => {
+      if (c.coordinates.length < 2) return;
+      const tone = RISK[c.risk_level];
+      let entry = markers.get(c.id);
+      if (!entry) {
+        const wrap = document.createElement("div");
+        wrap.className = "iw-marker-wrap";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "iw-marker";
+        btn.addEventListener("click", () => {
+          onSelectRef.current(c.id);
+          if (c.id === selectedRef.current) fitSelected();
+        });
+        wrap.appendChild(btn);
+        const marker = new maplibregl.Marker({ element: wrap, anchor: "center" })
+          .setLngLat(midAlong(c.coordinates as LngLat[]))
+          .addTo(map);
+        entry = { marker, btn };
+        markers.set(c.id, entry);
+      }
+      entry.marker.setLngLat(midAlong(c.coordinates as LngLat[]));
+      const { btn } = entry;
+      btn.style.setProperty("--tone", tone.fill);
+      btn.style.setProperty("--on", tone.on);
+      btn.dataset.selected = String(c.id === selectedId);
+      btn.setAttribute("aria-label", `${c.name}, ${tone.label} risk, score ${c.risk_score}`);
+      btn.innerHTML = "";
+      const score = document.createElement("span");
+      score.className = "iw-marker__score";
+      score.textContent = String(c.risk_score);
+      const code = document.createElement("span");
+      code.className = "iw-marker__code";
+      code.textContent = c.highway;
+      btn.append(score, code);
+      entry.marker.getElement().style.zIndex = c.id === selectedId ? "5" : "1";
+    });
+  }, [corridors, hotspots, selectedId, ready]);
+
+  /* camera follows selection (and the first load) */
+  const hasData = corridors.length > 0;
+  useEffect(() => {
+    if (ready && hasData && selectedId) fitSelected();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, hasData, selectedId]);
+
+  /* fire layer toggle */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const v = showFires ? "visible" : "none";
+    map.setLayoutProperty("hotspots-halo", "visibility", v);
+    map.setLayoutProperty("hotspots-core", "visibility", v);
+  }, [showFires, ready]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-900">
-      <div ref={containerRef} className="h-full w-full" />
+    <div className="absolute inset-0 bg-fog-100">
+      {/* MapLibre's stylesheet forces position:relative on its container, so the wrapper owns the sizing. */}
+      <div className="absolute inset-0">
+        <div ref={containerRef} className="h-full w-full" />
+      </div>
 
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-xl border border-slate-700/70 bg-slate-950/85 px-3 py-2 text-[11px] backdrop-blur-md">
-        <div className="mb-1 font-semibold text-slate-300">
-          Highway Super-Fog Risk
+      {mapFailed && (
+        <div className="pointer-events-none absolute inset-x-0 top-14 mx-auto w-fit max-w-[80%] rounded-lg bg-white px-3 py-2 text-center text-[12px] text-fog-700 shadow">
+          The map couldn&rsquo;t start. Your browser may have WebGL turned off. The highway list and readings still work.
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {(["LOW", "MODERATE", "HIGH", "CRITICAL"] as RiskLevel[]).map((lvl) => (
-            <span key={lvl} className="flex items-center gap-1.5 text-slate-300">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: RISK_HEX[lvl] }}
-              />
-              {lvl}
+      )}
+
+      <div className="absolute right-3 top-3 flex gap-1.5">
+        <button
+          type="button"
+          onClick={fitAll}
+          className="flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 text-[12px] font-medium shadow-[0_0_0_1px_var(--color-fog-200),0_4px_12px_rgba(14,26,35,0.1)] transition-colors hover:bg-fog-50"
+        >
+          <Maximize2 className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">All highways</span>
+          <span className="sm:hidden">All</span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={showFires}
+          onClick={() => setShowFires((v) => !v)}
+          className="flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 text-[12px] font-medium shadow-[0_0_0_1px_var(--color-fog-200),0_4px_12px_rgba(14,26,35,0.1)] transition-colors hover:bg-fog-50"
+        >
+          {showFires ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+          Fires {hotspots.length}
+        </button>
+      </div>
+
+      <div className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-1.5rem)] rounded-xl bg-white/92 px-3 py-2 text-[11px] sm:px-3.5 sm:py-2.5 sm:text-[12px] shadow-[0_0_0_1px_var(--color-fog-200),0_6px_18px_rgba(14,26,35,0.1)] backdrop-blur">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+          {LEVELS.map((lvl: RiskLevel) => (
+            <span key={lvl} className="flex items-center gap-1.5 text-fog-700">
+              <span className="h-1.5 w-5 rounded-full" style={{ background: RISK[lvl].fill }} />
+              {RISK[lvl].label}
             </span>
           ))}
-          <span className="flex items-center gap-1.5 text-orange-300">
-            <span className="h-2 w-2 rounded-full border border-red-500 bg-orange-400" />
-            FIRMS ({hotspots.length})
+          <span className="flex items-center gap-1.5 text-fog-700">
+            <span className="h-2.5 w-2.5 rounded-full border-2 border-white bg-[#F0693F] shadow-[0_0_0_1px_#E5572B]" />
+            Fire hotspot
           </span>
         </div>
       </div>
