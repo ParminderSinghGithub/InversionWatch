@@ -26,13 +26,20 @@ interface RiskPanelProps {
   onRetryLoad: () => void;
 }
 
+function verdictTitle(level: CorridorData["risk_level"]): string {
+  if (level === "LOW") return "Safe to drive";
+  if (level === "MODERATE") return "Drive with caution";
+  if (level === "HIGH") return "Heavy fog danger";
+  return "Severe — avoid travel";
+}
+
 function caption(f: AirFrame): string {
   if (f.deltaC > 0 && f.dewDepC < 2 && f.visibilityM < 1000)
-    return "Warm air is capping saturated cold air. Fog is trapped at road level.";
-  if (f.deltaC > 0 && f.dewDepC < 2) return "Warm air sits over nearly saturated air. Fog can form quickly here.";
-  if (f.deltaC >= 1.5) return "Warm air sits over cold air, so smoke and moisture stay near the road.";
-  if (f.deltaC > 0) return "A weak inversion. Some trapping, but air can still mix.";
-  return "No inversion at this hour, so air near the road can mix upward.";
+    return "Warm air is trapping wet fog right on the road.";
+  if (f.deltaC > 0 && f.dewDepC < 2) return "Air is very wet and trapped — thick fog can form fast.";
+  if (f.deltaC >= 1.5) return "Warm air above is trapping cold air and smoke near the ground.";
+  if (f.deltaC > 0) return "Slight air trapping, but fog is not locked in yet.";
+  return "Air can rise freely here, so fog clears faster.";
 }
 
 interface FactorRowProps {
@@ -222,18 +229,21 @@ export function RiskPanel({
             <span className="mt-1 text-[11px] opacity-85">out of 100</span>
           </div>
           <div className="min-w-0">
-            <div className="font-display text-[36px] font-semibold leading-none" style={{ color: tone.ink }}>
-              {tone.label} risk
+            <div className="font-display text-[32px] font-semibold leading-none" style={{ color: tone.ink }}>
+              {verdictTitle(corridor.risk_level)}
             </div>
-            <div className="mt-1.5 flex items-center gap-1.5 text-[13px] text-fog-700">
-              {trend === "up" && <TrendingUp className="h-4 w-4" style={{ color: tone.ink }} />}
-              {trend === "down" && <TrendingDown className="h-4 w-4" style={{ color: tone.ink }} />}
+            <div className="mt-1.5 text-[14px] font-semibold text-ink">
+              You can see: <span style={{ color: visCls.color === "#5CC2A5" ? "#17705B" : "#A63410" }}>{formatVisibility(m.visibility_m)}</span> ahead
+            </div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-fog-500">
+              {trend === "up" && <TrendingUp className="h-3.5 w-3.5" style={{ color: tone.ink }} />}
+              {trend === "down" && <TrendingDown className="h-3.5 w-3.5" style={{ color: tone.ink }} />}
               {changeText}
             </div>
             {corridor.alert_triggered && (
               <div className="mt-1.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-fog-700">
                 <BellRing className="h-3.5 w-3.5" style={{ color: "#B7791A" }} />
-                Alert email sent this cycle
+                Alert email sent
               </div>
             )}
           </div>
@@ -311,10 +321,10 @@ export function RiskPanel({
 
         <dl className="mt-3 grid grid-cols-4 gap-2 border-y border-white/10 py-3 text-center">
           {[
-            ["Inversion", `${signed(frame.deltaC)}\u00b0C`, "#F3B63F"],
-            ["T\u2212Td", `${frame.dewDepC}\u00b0C`, frame.dewDepC < 2 ? "#9CC4DE" : "#E9F0F4"],
-            ["Visibility", formatVisibility(frame.visibilityM), visCls.color],
-            ["PM2.5", `${Math.round(frame.pm25)}`, "#E9F0F4"],
+            ["Air trap", `${signed(frame.deltaC)}\u00b0C`, "#F3B63F"],
+            ["Wetness", `${frame.dewDepC}\u00b0C`, frame.dewDepC < 2 ? "#9CC4DE" : "#E9F0F4"],
+            ["Can see", formatVisibility(frame.visibilityM), visCls.color],
+            ["Smoke", `${Math.round(frame.pm25)}`, "#E9F0F4"],
           ].map(([label, value, color]) => (
             <div key={label}>
               <dt className="text-[11px] text-[#9DB0BD]">{label}</dt>
@@ -348,7 +358,7 @@ export function RiskPanel({
             title={FACTOR.inversion.label}
             weight={FACTOR.inversion.weight}
             value={`${signed(p.inversion_delta_c)}\u00b0C`}
-            detail={`${m.temp_80m_c}\u00b0C at 80 m over ${m.temp_2m_c}\u00b0C at 2 m`}
+            detail={`Air higher up is ${m.temp_80m_c}\u00b0C vs ${m.temp_2m_c}\u00b0C on road`}
             score={p.inversion_score}
           />
           <FactorRow
@@ -356,8 +366,8 @@ export function RiskPanel({
             icon={<CloudFog className="h-4 w-4" />}
             title={FACTOR.fog.label}
             weight={FACTOR.fog.weight}
-            value={`${p.dew_point_depression_c}\u00b0C`}
-            detail={`Gap to dew point, with visibility at ${formatVisibility(m.visibility_m)}`}
+            value={formatVisibility(m.visibility_m)}
+            detail={`Air wetness gap ${p.dew_point_depression_c}\u00b0C · calm wind ${m.wind_speed_ms} m/s`}
             score={p.superfog_score}
           />
           <FactorRow
@@ -365,12 +375,12 @@ export function RiskPanel({
             icon={<Flame className="h-4 w-4" />}
             title={FACTOR.smoke.label}
             weight={FACTOR.smoke.weight}
-            value={`${p.upwind_hotspots} of ${p.nearby_hotspots}`}
+            value={`${p.upwind_hotspots} / ${p.nearby_hotspots}`}
             detail={
               <span className="flex flex-col gap-0.5">
                 <span>
-                  fires are upwind, {p.weighted_frp_mw} MW weighted
-                  {p.freshest_hotspot_age_h != null ? `, newest ${Math.round(p.freshest_hotspot_age_h)} h old` : ""}
+                  fires blowing toward road
+                  {p.freshest_hotspot_age_h != null ? ` (${Math.round(p.freshest_hotspot_age_h)} h ago)` : ""}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Navigation
@@ -378,7 +388,7 @@ export function RiskPanel({
                     aria-hidden="true"
                     style={{ transform: `rotate(${(m.wind_direction_deg + 180) % 360}deg)` }}
                   />
-                  Wind from {compass(m.wind_direction_deg)} at {m.wind_speed_ms} m/s
+                  Wind blowing from {compass(m.wind_direction_deg)}
                 </span>
               </span>
             }
@@ -389,8 +399,8 @@ export function RiskPanel({
             icon={<Wind className="h-4 w-4" />}
             title={FACTOR.pm25.label}
             weight={FACTOR.pm25.weight}
-            value={`${Math.round(m.pm25_ugm3)} \u00b5g/m\u00b3`}
-            detail={`Dew point ${m.dew_point_2m_c}\u00b0C, wind ${m.wind_speed_ms} m/s`}
+            value={`${Math.round(m.pm25_ugm3)}`}
+            detail={`Trapped smoke particles near road (wind ${m.wind_speed_ms} m/s)`}
             score={p.pm25_score}
           />
         </ul>

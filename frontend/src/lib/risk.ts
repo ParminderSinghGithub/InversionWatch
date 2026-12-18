@@ -13,18 +13,18 @@ export interface Tone {
 }
 
 export const RISK: Record<RiskLevel, Tone> = {
-  LOW: { label: "Low", fill: "#2E9E83", ink: "#17705B", on: "#FFFFFF" },
-  MODERATE: { label: "Moderate", fill: "#EFA81E", ink: "#8A5700", on: "#2B1B00" },
-  HIGH: { label: "High", fill: "#E5572B", ink: "#A63410", on: "#FFFFFF" },
-  CRITICAL: { label: "Critical", fill: "#BE1745", ink: "#9B0F36", on: "#FFFFFF" },
+  LOW: { label: "Safe", fill: "#2E9E83", ink: "#17705B", on: "#FFFFFF" },
+  MODERATE: { label: "Caution", fill: "#EFA81E", ink: "#8A5700", on: "#2B1B00" },
+  HIGH: { label: "Danger", fill: "#E5572B", ink: "#A63410", on: "#FFFFFF" },
+  CRITICAL: { label: "Severe", fill: "#BE1745", ink: "#9B0F36", on: "#FFFFFF" },
 };
 
 /** Weights mirror the backend composite score. */
 export const FACTOR = {
-  inversion: { label: "Inversion lid", weight: 35, color: "#D08A12" },
-  fog: { label: "Super-fog saturation", weight: 35, color: "#4F8FBF" },
-  smoke: { label: "Upwind smoke", weight: 20, color: "#9A5B34" },
-  pm25: { label: "PM2.5", weight: 10, color: "#6B7C8A" },
+  inversion: { label: "Trapped cold air", weight: 35, color: "#D08A12" },
+  fog: { label: "Fog & wetness", weight: 35, color: "#4F8FBF" },
+  smoke: { label: "Nearby fires", weight: 20, color: "#9A5B34" },
+  pm25: { label: "Smoke in air", weight: 10, color: "#6B7C8A" },
 } as const;
 
 export function levelRank(level: RiskLevel): number {

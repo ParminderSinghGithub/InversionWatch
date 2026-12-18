@@ -26,7 +26,7 @@ export function Advisory({ state, onRetry }: AdvisoryProps) {
       <div className="flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-[#17705B]" />
         <h3 id="advisory-title" className="text-[14px] font-semibold">
-          Route safety brief
+          What drivers should do
         </h3>
       </div>
 

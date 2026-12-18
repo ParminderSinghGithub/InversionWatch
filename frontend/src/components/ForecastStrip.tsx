@@ -74,8 +74,7 @@ export function ForecastStrip({ frames, activeKey, onSelect }: ForecastStripProp
         })}
       </div>
       <p className="mt-2 text-[11px] leading-snug text-[#9DB0BD]">
-        Bars show visibility. Below the dashed 1 km line it counts as fog. Amber numbers are the
-        inversion strength in &deg;C. Times are IST.
+        Tall bars = clear road. Below the dashed 1 km line = fog. Times are IST.
       </p>
     </div>
   );
