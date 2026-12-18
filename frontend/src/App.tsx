@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CircleCheck, ShieldAlert, X } from "lucide-react";
 import { fetchAdvisory, fetchCorridors, refreshCorridors } from "./api";
-import type { AdvisoryResponse, CorridorsSnapshot } from "./types";
+import type { AdvisoryResponse, CorridorsSnapshot, LocationCheckResponse } from "./types";
 import { AlertModal } from "./components/AlertModal";
 import type { AdvisoryState } from "./components/Advisory";
 import { CorridorList } from "./components/CorridorList";
 import { Header } from "./components/Header";
 import { LocationModal } from "./components/LocationModal";
-import { MapView } from "./components/MapView";
+import { MapView, type UserMapPoint } from "./components/MapView";
 import { MethodModal } from "./components/MethodModal";
 import { RiskPanel } from "./components/RiskPanel";
 
@@ -23,6 +23,7 @@ export default function App() {
   const [alertOpen, setAlertOpen] = useState(false);
   const [methodOpen, setMethodOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
+  const [userPoint, setUserPoint] = useState<UserMapPoint | null>(null);
 
   const [advisory, setAdvisory] = useState<AdvisoryState>({ loading: false, error: "", data: null });
   const [advisoryNonce, setAdvisoryNonce] = useState(0);
@@ -140,7 +141,7 @@ export default function App() {
         </aside>
 
         <section aria-label="Map" className="relative h-[58vh] min-h-[380px] xl:h-auto">
-          <MapView corridors={corridors} hotspots={hotspots} selectedId={selectedId} onSelect={setSelectedId} />
+          <MapView corridors={corridors} hotspots={hotspots} selectedId={selectedId} userPoint={userPoint} onSelect={setSelectedId} />
         </section>
 
         <aside aria-label="Selected highway" className="scroll-thin border-t border-fog-200 bg-white xl:overflow-y-auto xl:border-l xl:border-t-0">
@@ -169,7 +170,24 @@ export default function App() {
 
       <AlertModal open={alertOpen} onClose={() => setAlertOpen(false)} />
       <MethodModal open={methodOpen} onClose={() => setMethodOpen(false)} />
-      <LocationModal open={locationOpen} onClose={() => setLocationOpen(false)} onSelectCorridor={setSelectedId} />
+      <LocationModal
+        open={locationOpen}
+        onClose={() => setLocationOpen(false)}
+        onSelectCorridor={setSelectedId}
+        onLocationFound={(res: LocationCheckResponse) => {
+          const c = corridors.find((x) => x.id === res.nearest_corridor.id);
+          let nearestPoint: [number, number] | undefined;
+          if (c && c.coordinates.length > 0) {
+            nearestPoint = c.coordinates.reduce((best, pt) => {
+              const dPt = Math.hypot(pt[0] - res.lon, pt[1] - res.lat);
+              const dBest = Math.hypot(best[0] - res.lon, best[1] - res.lat);
+              return dPt < dBest ? pt : best;
+            }, c.coordinates[0]);
+          }
+          setUserPoint({ lat: res.lat, lon: res.lon, nearestPoint });
+          setSelectedId(res.nearest_corridor.id);
+        }}
+      />
     </div>
   );
 }

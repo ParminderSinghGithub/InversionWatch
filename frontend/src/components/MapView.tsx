@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
-import { Box, Eye, EyeOff, Maximize2 } from "lucide-react";
+import { Eye, EyeOff, Maximize2 } from "lucide-react";
 import type { CorridorData, Hotspot, RiskLevel } from "../types";
 import { LEVELS, RISK } from "../lib/risk";
+
+export interface UserMapPoint {
+  lat: number;
+  lon: number;
+  nearestPoint?: [number, number];
+}
 
 interface MapViewProps {
   corridors: CorridorData[];
   hotspots: Hotspot[];
   selectedId: string | null;
+  userPoint: UserMapPoint | null;
   onSelect: (id: string) => void;
 }
 
@@ -65,7 +72,7 @@ function popupContent(p: Record<string, unknown>): HTMLElement {
   return root;
 }
 
-export function MapView({ corridors, hotspots, selectedId, onSelect }: MapViewProps) {
+export function MapView({ corridors, hotspots, selectedId, userPoint, onSelect }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef(new Map<string, { marker: maplibregl.Marker; btn: HTMLButtonElement }>());
@@ -78,7 +85,6 @@ export function MapView({ corridors, hotspots, selectedId, onSelect }: MapViewPr
   const [ready, setReady] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
   const [showFires, setShowFires] = useState(true);
-  const [is3D, setIs3D] = useState(false);
 
   corridorsRef.current = corridors;
   selectedRef.current = selectedId;
@@ -127,8 +133,8 @@ export function MapView({ corridors, hotspots, selectedId, onSelect }: MapViewPr
 
     map.on("load", () => {
       map.addSource("corridors", { type: "geojson", data: EMPTY });
-      map.addSource("segments3d", { type: "geojson", data: EMPTY });
       map.addSource("hotspots", { type: "geojson", data: EMPTY });
+      map.addSource("userloc", { type: "geojson", data: EMPTY });
 
       const selectedExpr: maplibregl.ExpressionSpecification = ["==", ["get", "selected"], true];
 
@@ -172,15 +178,50 @@ export function MapView({ corridors, hotspots, selectedId, onSelect }: MapViewPr
         paint: { "line-color": "#000", "line-width": 22, "line-opacity": 0 },
       });
       map.addLayer({
-        id: "segments-3d",
-        type: "fill-extrusion",
-        source: "segments3d",
-        layout: { visibility: "none" },
+        id: "user-link",
+        type: "line",
+        source: "userloc",
+        filter: ["==", ["get", "kind"], "link"],
         paint: {
-          "fill-extrusion-color": ["get", "color"],
-          "fill-extrusion-height": ["get", "height"],
-          "fill-extrusion-base": 0,
-          "fill-extrusion-opacity": 0.78,
+          "line-color": "#2563EB",
+          "line-width": 2.5,
+          "line-dasharray": [2, 2],
+          "line-opacity": 0.85,
+        },
+      });
+      map.addLayer({
+        id: "user-nearest",
+        type: "circle",
+        source: "userloc",
+        filter: ["==", ["get", "kind"], "nearest"],
+        paint: {
+          "circle-radius": 7,
+          "circle-color": "#ffffff",
+          "circle-stroke-color": "#2563EB",
+          "circle-stroke-width": 3,
+        },
+      });
+      map.addLayer({
+        id: "user-halo",
+        type: "circle",
+        source: "userloc",
+        filter: ["==", ["get", "kind"], "user"],
+        paint: {
+          "circle-radius": 16,
+          "circle-color": "#3B82F6",
+          "circle-opacity": 0.24,
+        },
+      });
+      map.addLayer({
+        id: "user-dot",
+        type: "circle",
+        source: "userloc",
+        filter: ["==", ["get", "kind"], "user"],
+        paint: {
+          "circle-radius": 7,
+          "circle-color": "#2563EB",
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 2.5,
         },
       });
       map.addLayer({
@@ -267,33 +308,6 @@ export function MapView({ corridors, hotspots, selectedId, onSelect }: MapViewPr
         geometry: { type: "LineString", coordinates: c.coordinates },
       })),
     });
-    const segFeatures: GeoJSON.Feature[] = [];
-    corridors.forEach((c) => {
-      (c.segments ?? []).forEach((s) => {
-        const d = c.id === selectedId ? 0.055 : 0.038;
-        segFeatures.push({
-          type: "Feature",
-          properties: {
-            color: RISK[s.risk_level].fill,
-            height: Math.max(2500, s.risk_score * 320),
-          },
-          geometry: {
-            type: "Polygon",
-            coordinates: [[
-              [s.lon - d, s.lat - d],
-              [s.lon + d, s.lat - d],
-              [s.lon + d, s.lat + d],
-              [s.lon - d, s.lat + d],
-              [s.lon - d, s.lat - d],
-            ]],
-          },
-        });
-      });
-    });
-    (map.getSource("segments3d") as maplibregl.GeoJSONSource | undefined)?.setData({
-      type: "FeatureCollection",
-      features: segFeatures,
-    });
     (map.getSource("hotspots") as maplibregl.GeoJSONSource | undefined)?.setData({
       type: "FeatureCollection",
       features: hotspots.map((h) => ({
@@ -367,13 +381,48 @@ export function MapView({ corridors, hotspots, selectedId, onSelect }: MapViewPr
     map.setLayoutProperty("hotspots-core", "visibility", v);
   }, [showFires, ready]);
 
-  /* 3D perspective & segment pillars toggle */
+  /* user live location blue dot + nearest highway highlight */
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    map.setLayoutProperty("segments-3d", "visibility", is3D ? "visible" : "none");
-    map.easeTo({ pitch: is3D ? 52 : 0, bearing: is3D ? -14 : 0, duration: 700 });
-  }, [is3D, ready]);
+    const src = map.getSource("userloc") as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+    if (!userPoint) {
+      src.setData(EMPTY);
+      return;
+    }
+    const features: GeoJSON.Feature[] = [
+      {
+        type: "Feature",
+        properties: { kind: "user" },
+        geometry: { type: "Point", coordinates: [userPoint.lon, userPoint.lat] },
+      },
+    ];
+    if (userPoint.nearestPoint) {
+      features.push(
+        {
+          type: "Feature",
+          properties: { kind: "nearest" },
+          geometry: { type: "Point", coordinates: userPoint.nearestPoint },
+        },
+        {
+          type: "Feature",
+          properties: { kind: "link" },
+          geometry: {
+            type: "LineString",
+            coordinates: [[userPoint.lon, userPoint.lat], userPoint.nearestPoint],
+          },
+        }
+      );
+      const b = new maplibregl.LngLatBounds();
+      b.extend([userPoint.lon, userPoint.lat]);
+      b.extend(userPoint.nearestPoint);
+      map.fitBounds(b, { padding: 90, maxZoom: 10.5, duration: 750 });
+    } else {
+      map.flyTo({ center: [userPoint.lon, userPoint.lat], zoom: 9.5, duration: 750 });
+    }
+    src.setData({ type: "FeatureCollection", features });
+  }, [userPoint, ready]);
 
   return (
     <div className="absolute inset-0 bg-fog-100">
@@ -389,17 +438,6 @@ export function MapView({ corridors, hotspots, selectedId, onSelect }: MapViewPr
       )}
 
       <div className="absolute right-3 top-3 flex gap-1.5">
-        <button
-          type="button"
-          aria-pressed={is3D}
-          onClick={() => setIs3D((v) => !v)}
-          className={`flex h-9 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium shadow-[0_0_0_1px_var(--color-fog-200),0_4px_12px_rgba(14,26,35,0.1)] transition-colors ${
-            is3D ? "bg-ink text-white" : "bg-white hover:bg-fog-50"
-          }`}
-        >
-          <Box className="h-3.5 w-3.5" />
-          3D
-        </button>
         <button
           type="button"
           onClick={fitAll}

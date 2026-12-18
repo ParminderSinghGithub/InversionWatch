@@ -9,9 +9,10 @@ interface LocationModalProps {
   open: boolean;
   onClose: () => void;
   onSelectCorridor: (id: string) => void;
+  onLocationFound: (res: LocationCheckResponse) => void;
 }
 
-export function LocationModal({ open, onClose, onSelectCorridor }: LocationModalProps) {
+export function LocationModal({ open, onClose, onSelectCorridor, onLocationFound }: LocationModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<LocationCheckResponse | null>(null);
@@ -20,7 +21,9 @@ export function LocationModal({ open, onClose, onSelectCorridor }: LocationModal
     setLoading(true);
     setError("");
     try {
-      setResult(await checkLocation(lat, lon));
+      const res = await checkLocation(lat, lon);
+      setResult(res);
+      onLocationFound(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not check location");
     } finally {
