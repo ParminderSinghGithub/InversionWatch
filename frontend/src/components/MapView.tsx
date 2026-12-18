@@ -18,7 +18,7 @@ interface MapViewProps {
   onSelect: (id: string) => void;
 }
 
-const STYLE_URL = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
+const STYLE_URL = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 type LngLat = [number, number];

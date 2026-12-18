@@ -43,9 +43,9 @@ def compute_inversion_score(temp_2m_c: float, temp_80m_c: float) -> Tuple[float,
     if delta_c <= -1.0:
         score = 0.0
     elif delta_c <= 0.0:
-        score = (delta_c + 1.0) * 35.0
+        score = (delta_c + 1.0) * 20.0
     else:
-        score = 35.0 + (delta_c / 3.0) * 65.0
+        score = 20.0 + (delta_c / 4.0) * 80.0
     return round(delta_c, 2), round(clamp(score), 1)
 
 
@@ -57,20 +57,25 @@ def compute_superfog_score(
 ) -> Tuple[float, float]:
     """
     Compute dew-point depression (T - Td) and 0-100 super-fog risk score.
-    Super-fog peaks when T - Td < 2 C, visibility < 500 m, and wind < 1.5 m/s.
+    Visibility dominates road safety; saturation and calm wind amplify fog persistence.
     """
     dew_depression_c = max(0.0, temp_2m_c - dew_point_2m_c)
+
+    # Visibility component (0-100): <= 150m -> 100, 1000m -> 60, >= 4500m -> 0
+    if visibility_m <= 150.0:
+        vis_score = 100.0
+    elif visibility_m <= 1000.0:
+        vis_score = 60.0 + ((1000.0 - visibility_m) / 850.0) * 40.0
+    else:
+        vis_score = clamp((4500.0 - visibility_m) / 3500.0 * 60.0)
 
     # Saturation component (0-100): <= 0.5C -> 100, >= 5.0C -> 0
     sat_score = clamp((5.0 - dew_depression_c) / 4.5 * 100.0)
 
-    # Visibility component (0-100): <= 100m -> 100, >= 5000m -> 0
-    vis_score = clamp((5000.0 - visibility_m) / 4900.0 * 100.0)
-
     # Wind stagnation component (0-100): <= 0.5 m/s -> 100, >= 5.0 m/s -> 0
     stag_score = clamp((5.0 - wind_speed_ms) / 4.5 * 100.0)
 
-    superfog_score = 0.45 * sat_score + 0.35 * vis_score + 0.20 * stag_score
+    superfog_score = 0.55 * vis_score + 0.30 * sat_score + 0.15 * stag_score
     return round(dew_depression_c, 2), round(clamp(superfog_score), 1)
 
 
@@ -150,10 +155,10 @@ def evaluate_risk_with_hysteresis(
     """
     pm25_score = clamp((pm25_ugm3 / 300.0) * 100.0)
     composite = (
-        0.35 * inversion_score
-        + 0.35 * superfog_score
-        + 0.20 * upwind_smoke_score
-        + 0.10 * pm25_score
+        0.25 * inversion_score
+        + 0.45 * superfog_score
+        + 0.15 * upwind_smoke_score
+        + 0.15 * pm25_score
     )
     composite = round(clamp(composite), 1)
 

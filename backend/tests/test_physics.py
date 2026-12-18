@@ -29,7 +29,10 @@ class TestPhysicsEngine(unittest.TestCase):
     def test_inversion_positive_vs_negative(self):
         delta_inv, score_inv = compute_inversion_score(temp_2m_c=7.0, temp_80m_c=10.0)
         self.assertEqual(delta_inv, 3.0)
-        self.assertEqual(score_inv, 100.0)
+        self.assertEqual(score_inv, 80.0)
+
+        _, score_max = compute_inversion_score(temp_2m_c=6.0, temp_80m_c=10.0)
+        self.assertEqual(score_max, 100.0)
 
         delta_norm, score_norm = compute_inversion_score(temp_2m_c=18.0, temp_80m_c=16.5)
         self.assertEqual(delta_norm, -1.5)

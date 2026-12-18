@@ -1,27 +1,83 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CircleCheck, ShieldAlert, X } from "lucide-react";
+import { ArrowUp, BellRing, LocateFixed, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { fetchAdvisory, fetchCorridors, refreshCorridors } from "./api";
-import type { AdvisoryResponse, CorridorsSnapshot, LocationCheckResponse } from "./types";
+import type { AdvisoryResponse, CorridorData, CorridorsSnapshot, LocationCheckResponse } from "./types";
+import { RISK, formatVisibility } from "./lib/risk";
 import { AlertModal } from "./components/AlertModal";
 import type { AdvisoryState } from "./components/Advisory";
-import { CorridorList } from "./components/CorridorList";
-import { Header } from "./components/Header";
+import { HeroSection } from "./components/HeroSection";
+import { HighwayModal } from "./components/HighwayModal";
 import { LocationModal } from "./components/LocationModal";
 import { MapView, type UserMapPoint } from "./components/MapView";
-import { MethodModal } from "./components/MethodModal";
-import { RiskPanel } from "./components/RiskPanel";
 
 const POLL_MS = 5 * 60 * 1000;
 
+// Orbital positions around the map perimeter on desktop (lg+)
+const ORBIT_POSITIONS = [
+  "lg:left-4 lg:top-20",
+  "lg:left-4 lg:top-1/2 lg:-translate-y-1/2",
+  "lg:left-4 lg:bottom-14",
+  "lg:left-1/2 lg:top-4 lg:-translate-x-1/2",
+  "lg:right-4 lg:top-20",
+  "lg:right-4 lg:top-1/2 lg:-translate-y-1/2",
+  "lg:right-4 lg:bottom-14",
+];
+
+function OrbitCard({
+  corridor,
+  selected,
+  onClick,
+  className = "",
+}: {
+  corridor: CorridorData;
+  selected: boolean;
+  onClick: () => void;
+  className?: string;
+}) {
+  const tone = RISK[corridor.risk_level];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`group flex w-48 shrink-0 flex-col rounded-2xl border bg-slate-950/85 p-3 text-left text-white shadow-[0_14px_30px_-10px_rgba(0,0,0,0.65)] backdrop-blur-md transition hover:-translate-y-0.5 hover:bg-slate-900/95 ${
+        selected ? "border-amber-400 ring-1 ring-amber-400/50" : "border-white/15 border-t-white/25"
+      } ${className}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-[13px] font-bold tracking-tight text-white">
+          {corridor.name}
+        </span>
+        <span
+          className="rounded-lg px-2 py-0.5 font-display text-[15px] font-bold leading-none tabular-nums shadow-sm"
+          style={{ background: tone.fill, color: tone.on }}
+        >
+          {corridor.risk_score}
+        </span>
+      </div>
+      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-300">
+        <span>{corridor.highway}</span>
+        <span className="font-semibold" style={{ color: tone.fill }}>
+          {tone.label}
+        </span>
+      </div>
+      <div className="mt-1 text-[11px] text-slate-400">
+        See {formatVisibility(corridor.meteorology.visibility_m)}
+      </div>
+    </button>
+  );
+}
+
 export default function App() {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const mapSectionRef = useRef<HTMLElement | null>(null);
+
   const [snapshot, setSnapshot] = useState<CorridorsSnapshot | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [modalId, setModalId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState("");
-  const [toast, setToast] = useState("");
   const [alertOpen, setAlertOpen] = useState(false);
-  const [methodOpen, setMethodOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [userPoint, setUserPoint] = useState<UserMapPoint | null>(null);
 
@@ -31,7 +87,6 @@ export default function App() {
 
   const applySnapshot = useCallback((data: CorridorsSnapshot) => {
     setSnapshot(data);
-    // First load opens on the highway with the highest score. After that, the choice is the person's.
     setSelectedId((current) => {
       if (current && data.corridors.some((c) => c.id === current)) return current;
       const top = [...data.corridors].sort((a, b) => b.risk_score - a.risk_score)[0];
@@ -46,7 +101,7 @@ export default function App() {
       try {
         applySnapshot(await fetchCorridors());
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Couldn\u2019t load highway data.");
+        setError(err instanceof Error ? err.message : "Could not load highway data.");
       } finally {
         setLoading(false);
       }
@@ -65,16 +120,10 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [loadSnapshot]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const id = window.setTimeout(() => setToast(""), 3200);
-    return () => window.clearTimeout(id);
-  }, [toast]);
-
   const generatedAt = snapshot?.generated_at;
   useEffect(() => {
-    if (!generatedAt || !selectedId) return;
-    const key = `${selectedId}@${generatedAt}`;
+    if (!generatedAt || !modalId) return;
+    const key = `${modalId}@${generatedAt}`;
     const hit = advisoryCache.current.get(key);
     if (hit) {
       setAdvisory({ loading: false, error: "", data: hit });
@@ -82,7 +131,7 @@ export default function App() {
     }
     let cancelled = false;
     setAdvisory({ loading: true, error: "", data: null });
-    fetchAdvisory(selectedId)
+    fetchAdvisory(modalId)
       .then((res) => {
         advisoryCache.current.set(key, res);
         if (!cancelled) setAdvisory({ loading: false, error: "", data: res });
@@ -94,86 +143,155 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [selectedId, generatedAt, advisoryNonce]);
+  }, [modalId, generatedAt, advisoryNonce]);
 
   async function handleSync() {
     setSyncing(true);
     setError("");
     try {
-      const data = await refreshCorridors();
-      applySnapshot(data);
-      setToast(`Synced ${data.corridors.length} highways`);
+      applySnapshot(await refreshCorridors());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sync failed. Try again in a moment.");
+      setError(err instanceof Error ? err.message : "Refresh failed.");
     } finally {
       setSyncing(false);
     }
   }
 
+  function openHighway(id: string) {
+    setSelectedId(id);
+    setModalId(id);
+  }
+
   const corridors = useMemo(() => snapshot?.corridors ?? [], [snapshot]);
   const hotspots = useMemo(() => snapshot?.hotspots ?? [], [snapshot]);
-  const selected = corridors.find((c) => c.id === selectedId) ?? null;
+  const modalCorridor = corridors.find((c) => c.id === modalId) ?? null;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-fog-50 text-ink xl:h-dvh xl:overflow-hidden">
-      <Header
+    <div
+      ref={scrollerRef}
+      className="h-dvh overflow-y-scroll snap-y snap-mandatory scroll-smooth bg-[#070B14] text-ink"
+    >
+      {/* Page 1: Hero & How It Works */}
+      <HeroSection
         snapshot={snapshot}
-        syncing={syncing}
-        onSync={handleSync}
-        onAlerts={() => setAlertOpen(true)}
-        onMethod={() => setMethodOpen(true)}
-        onLocation={() => setLocationOpen(true)}
+        onExploreMap={() => mapSectionRef.current?.scrollIntoView({ behavior: "smooth" })}
       />
 
-      {error && snapshot && (
-        <div role="alert" className="flex items-center gap-2 border-b border-[#BE1745]/20 bg-[#F8DCE4] px-4 py-2 text-[13px] text-[#6F0D2A]">
-          <ShieldAlert className="h-4 w-4 shrink-0" />
-          <span className="min-w-0 flex-1">{error} Showing the last data we have.</span>
-          <button type="button" onClick={() => setError("")} aria-label="Dismiss" className="rounded p-1 hover:bg-white/50">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      <main className="grid flex-1 grid-cols-1 xl:min-h-0 xl:grid-cols-[304px_minmax(0,1fr)_436px]">
-        <aside aria-label="Highways" className="scroll-thin border-b border-fog-200 xl:overflow-y-auto xl:border-b-0 xl:border-r">
-          <CorridorList corridors={corridors} selectedId={selectedId} loading={loading && !snapshot} onSelect={setSelectedId} />
-        </aside>
-
-        <section aria-label="Map" className="relative h-[58vh] min-h-[380px] xl:h-auto">
-          <MapView corridors={corridors} hotspots={hotspots} selectedId={selectedId} userPoint={userPoint} onSelect={setSelectedId} />
-        </section>
-
-        <aside aria-label="Selected highway" className="scroll-thin border-t border-fog-200 bg-white xl:overflow-y-auto xl:border-l xl:border-t-0">
-          <RiskPanel
-            corridor={selected}
-            loading={loading}
-            loadError={error}
-            snapshotAgeMinutes={snapshot?.snapshot_age_minutes ?? 0}
-            firmsStatus={snapshot?.firms_meta?.status ?? "live"}
-            advisory={advisory}
-            onRetryAdvisory={() => setAdvisoryNonce((n) => n + 1)}
-            onRetryLoad={() => loadSnapshot()}
+      {/* Page 2: Full-Screen Map + Orbital Highway Cards */}
+      <section
+        ref={mapSectionRef}
+        aria-label="Live highway map"
+        className="relative flex h-dvh shrink-0 snap-start snap-always flex-col overflow-hidden bg-fog-100"
+      >
+        <div className="relative flex-1">
+          <MapView
+            corridors={corridors}
+            hotspots={hotspots}
+            selectedId={selectedId}
+            userPoint={userPoint}
+            onSelect={openHighway}
           />
-        </aside>
-      </main>
 
-      {toast && (
-        <div
-          role="status"
-          className="toast-in fixed bottom-5 left-1/2 z-40 flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[13px] font-medium text-white shadow-[0_12px_30px_-8px_rgba(14,26,35,0.5)]"
-        >
-          <CircleCheck className="h-4 w-4 text-[#5CC2A5]" />
-          {toast}
+          {/* Top-Left Back to Intro Pill */}
+          <button
+            type="button"
+            onClick={() => scrollerRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
+            className="absolute left-14 top-3 z-10 flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/85 px-3 text-[12px] font-semibold text-white shadow-lg backdrop-blur transition hover:bg-slate-900"
+          >
+            <ArrowUp className="h-3.5 w-3.5 text-amber-400" />
+            <span>Intro</span>
+          </button>
+
+          {/* Bottom-Right Floating Action Pills */}
+          <div className="absolute bottom-12 right-3 z-10 flex flex-wrap gap-2 lg:bottom-11">
+            <button
+              type="button"
+              onClick={() => setLocationOpen(true)}
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/85 px-3 text-[12px] font-semibold text-white shadow-lg backdrop-blur transition hover:bg-slate-900"
+            >
+              <LocateFixed className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Check my area</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSync}
+              disabled={syncing || loading}
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/85 px-3 text-[12px] font-semibold text-white shadow-lg backdrop-blur transition hover:bg-slate-900 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+              <span>{syncing ? "Updating…" : "Refresh"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAlertOpen(true)}
+              className="flex h-9 items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 text-[12px] font-bold text-slate-950 shadow-lg transition hover:bg-amber-300"
+            >
+              <BellRing className="h-3.5 w-3.5" />
+              <span>Fog alerts</span>
+            </button>
+          </div>
+
+          {error && (
+            <div className="absolute left-1/2 top-16 z-20 flex -translate-x-1/2 items-center gap-2 rounded-xl bg-red-950/95 px-3.5 py-2 text-[12px] text-red-100 shadow-lg">
+              <ShieldAlert className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+              <button type="button" onClick={() => setError("")} aria-label="Dismiss">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Orbital Highway Cards around the map (Desktop) */}
+          <div className="pointer-events-none absolute inset-0 z-10 hidden lg:block">
+            {corridors.map((c, idx) => (
+              <div
+                key={c.id}
+                className={`pointer-events-auto absolute ${ORBIT_POSITIONS[idx] ?? ""}`}
+              >
+                <OrbitCard
+                  corridor={c}
+                  selected={c.id === selectedId}
+                  onClick={() => openHighway(c.id)}
+                />
+              </div>
+            ))}
+          </div>
         </div>
-      )}
+
+        {/* Mobile / Tablet Highway Strip */}
+        <div className="flex gap-2 overflow-x-auto border-t border-slate-800 bg-slate-950/95 px-3 py-2.5 lg:hidden">
+          {corridors.map((c) => (
+            <OrbitCard
+              key={c.id}
+              corridor={c}
+              selected={c.id === selectedId}
+              onClick={() => openHighway(c.id)}
+            />
+          ))}
+        </div>
+
+        {/* Subtle Footer Strip */}
+        <footer className="flex items-center justify-between border-t border-slate-800/80 bg-[#070B14] px-4 py-1.5 text-[11px] text-slate-400">
+          <span>InversionWatch &middot; Live NASA FIRMS &amp; Open-Meteo</span>
+          <span className="hidden sm:inline">Click any highway on the map or ring for full forecast &amp; advice</span>
+        </footer>
+      </section>
+
+      {/* Highway Detail Popup */}
+      <HighwayModal
+        corridor={modalCorridor}
+        advisory={advisory}
+        snapshotAgeMinutes={snapshot?.snapshot_age_minutes ?? 0}
+        onClose={() => setModalId(null)}
+        onRetryAdvisory={() => setAdvisoryNonce((n) => n + 1)}
+      />
 
       <AlertModal open={alertOpen} onClose={() => setAlertOpen(false)} />
-      <MethodModal open={methodOpen} onClose={() => setMethodOpen(false)} />
+
       <LocationModal
         open={locationOpen}
         onClose={() => setLocationOpen(false)}
-        onSelectCorridor={setSelectedId}
+        onSelectCorridor={openHighway}
         onLocationFound={(res: LocationCheckResponse) => {
           const c = corridors.find((x) => x.id === res.nearest_corridor.id);
           let nearestPoint: [number, number] | undefined;
