@@ -306,6 +306,7 @@ export default function App() {
 
       <LocationModal
         open={locationOpen}
+        corridors={corridors}
         onClose={() => setLocationOpen(false)}
         onSelectCorridor={openHighway}
         onLocationFound={(res: LocationCheckResponse) => {
