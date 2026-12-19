@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, BellRing, LocateFixed, RefreshCw, ShieldAlert, X } from "lucide-react";
+import { ArrowUp, BellRing, History, LocateFixed, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { fetchAdvisory, fetchCorridors, refreshCorridors } from "./api";
 import type { AdvisoryResponse, CorridorData, CorridorsSnapshot, LocationCheckResponse } from "./types";
 import { RISK, formatVisibility } from "./lib/risk";
+import { MATHURA_REPLAY_ADVISORY, buildMathuraReplaySnapshot } from "./data/mathuraReplay";
 import { AlertModal } from "./components/AlertModal";
 import type { AdvisoryState } from "./components/Advisory";
 import { HeroSection } from "./components/HeroSection";
@@ -87,6 +88,7 @@ export default function App() {
   const [alertOpen, setAlertOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [userPoint, setUserPoint] = useState<UserMapPoint | null>(null);
+  const [replayMode, setReplayMode] = useState(false);
 
   const [advisory, setAdvisory] = useState<AdvisoryState>({ loading: false, error: "", data: null });
   const [advisoryNonce, setAdvisoryNonce] = useState(0);
@@ -127,9 +129,27 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [loadSnapshot]);
 
-  const generatedAt = snapshot?.generated_at;
+  const activeSnapshot = useMemo(() => {
+    if (!snapshot) return null;
+    return replayMode ? buildMathuraReplaySnapshot(snapshot) : snapshot;
+  }, [snapshot, replayMode]);
+
+  const generatedAt = activeSnapshot?.generated_at;
   useEffect(() => {
     if (!generatedAt || !modalId) return;
+    if (replayMode && modalId === "delhi-agra") {
+      setAdvisory({
+        loading: false,
+        error: "",
+        data: {
+          corridor_id: "delhi-agra",
+          advisory: MATHURA_REPLAY_ADVISORY,
+          model: "historical-backtest-2025-12-16",
+          cached: true,
+        },
+      });
+      return;
+    }
     const key = `${modalId}@${generatedAt}`;
     const hit = advisoryCache.current.get(key);
     if (hit) {
@@ -150,9 +170,10 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [modalId, generatedAt, advisoryNonce]);
+  }, [modalId, generatedAt, advisoryNonce, replayMode]);
 
   async function handleSync() {
+    setReplayMode(false);
     setSyncing(true);
     setError("");
     try {
@@ -169,8 +190,8 @@ export default function App() {
     setModalId(id);
   }
 
-  const corridors = useMemo(() => snapshot?.corridors ?? [], [snapshot]);
-  const hotspots = useMemo(() => snapshot?.hotspots ?? [], [snapshot]);
+  const corridors = useMemo(() => activeSnapshot?.corridors ?? [], [activeSnapshot]);
+  const hotspots = useMemo(() => activeSnapshot?.hotspots ?? [], [activeSnapshot]);
   const modalCorridor = corridors.find((c) => c.id === modalId) ?? null;
 
   return (
@@ -211,8 +232,33 @@ export default function App() {
             <span>Overview</span>
           </button>
 
+          {replayMode && (
+            <div className="absolute left-1/2 top-24 z-10 -translate-x-1/2 rounded-full border border-amber-400/50 bg-amber-950/90 px-3.5 py-1 text-[11px] font-semibold text-amber-200 shadow-lg backdrop-blur">
+              HISTORICAL REPLAY &middot; 16 DEC 2025 (06:00 IST)
+            </div>
+          )}
+
           {/* Bottom-Right Floating Action Pills */}
           <div className="absolute bottom-3 right-3 z-10 flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={replayMode}
+              onClick={() => {
+                setReplayMode((prev) => {
+                  const next = !prev;
+                  if (next) setSelectedId("delhi-agra");
+                  return next;
+                });
+              }}
+              className={`flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[12px] font-semibold shadow-lg backdrop-blur transition ${
+                replayMode
+                  ? "border-amber-400 bg-amber-400 text-slate-950"
+                  : "border-white/15 bg-slate-950/85 text-white hover:bg-slate-900"
+              }`}
+            >
+              <History className="h-3.5 w-3.5" />
+              <span>{replayMode ? "Exit Replay" : "Replay: Dec 16"}</span>
+            </button>
             <button
               type="button"
               onClick={() => setLocationOpen(true)}
