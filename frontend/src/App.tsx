@@ -12,15 +12,15 @@ import { MapView, type UserMapPoint } from "./components/MapView";
 
 const POLL_MS = 5 * 60 * 1000;
 
-// Orbital positions around the map perimeter on desktop (lg+)
+// Orbital positions around the map perimeter on desktop (lg+) with clear margins above bottom legend/controls
 const ORBIT_POSITIONS = [
-  "lg:left-4 lg:top-20",
-  "lg:left-4 lg:top-1/2 lg:-translate-y-1/2",
-  "lg:left-4 lg:bottom-14",
-  "lg:left-1/2 lg:top-4 lg:-translate-x-1/2",
-  "lg:right-4 lg:top-20",
-  "lg:right-4 lg:top-1/2 lg:-translate-y-1/2",
-  "lg:right-4 lg:bottom-14",
+  "lg:left-4 lg:top-16",
+  "lg:left-4 lg:top-[39%]",
+  "lg:left-4 lg:bottom-20",
+  "lg:left-1/2 lg:top-3 lg:-translate-x-1/2",
+  "lg:right-4 lg:top-16",
+  "lg:right-4 lg:top-[39%]",
+  "lg:right-4 lg:bottom-20",
 ];
 
 function OrbitCard({
@@ -39,12 +39,12 @@ function OrbitCard({
     <button
       type="button"
       onClick={onClick}
-      className={`group flex w-48 shrink-0 flex-col rounded-2xl border bg-slate-950/85 p-3 text-left text-white shadow-[0_14px_30px_-10px_rgba(0,0,0,0.65)] backdrop-blur-md transition hover:-translate-y-0.5 hover:bg-slate-900/95 ${
+      className={`group flex min-w-[224px] max-w-[250px] shrink-0 flex-col rounded-2xl border bg-slate-950/88 px-3.5 py-2.5 text-left text-white shadow-[0_14px_30px_-10px_rgba(0,0,0,0.65)] backdrop-blur-md transition hover:-translate-y-0.5 hover:bg-slate-900/95 ${
         selected ? "border-amber-400 ring-1 ring-amber-400/50" : "border-white/15 border-t-white/25"
       } ${className}`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[13px] font-bold tracking-tight text-white">
+      <div className="flex items-center justify-between gap-2.5">
+        <span className="whitespace-nowrap text-[13px] font-bold tracking-tight text-white">
           {corridor.name}
         </span>
         <span
@@ -205,7 +205,7 @@ export default function App() {
           </button>
 
           {/* Bottom-Right Floating Action Pills */}
-          <div className="absolute bottom-12 right-3 z-10 flex flex-wrap gap-2 lg:bottom-11">
+          <div className="absolute bottom-3 right-3 z-10 flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setLocationOpen(true)}
