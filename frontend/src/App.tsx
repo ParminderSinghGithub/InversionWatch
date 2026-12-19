@@ -201,14 +201,14 @@ export default function App() {
             onSelect={openHighway}
           />
 
-          {/* Top-Left Back to Intro Pill */}
+          {/* Top-Left Back to Overview Pill */}
           <button
             type="button"
             onClick={() => scrollerRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
             className="absolute left-14 top-3 z-10 flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/85 px-3 text-[12px] font-semibold text-white shadow-lg backdrop-blur transition hover:bg-slate-900"
           >
             <ArrowUp className="h-3.5 w-3.5 text-amber-400" />
-            <span>How It Works</span>
+            <span>Overview</span>
           </button>
 
           {/* Bottom-Right Floating Action Pills */}

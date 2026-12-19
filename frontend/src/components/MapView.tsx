@@ -20,10 +20,10 @@ interface MapViewProps {
 
 const STYLE_URL = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
 const LEGEND_INFO: Record<RiskLevel, string> = {
-  LOW: "Score 0–29: Clear sightlines (3+ km). Normal driving.",
-  MODERATE: "Score 30–54: Haze or early mist trapped near road. Watch low stretches.",
-  HIGH: "Score 55–74: Thick fog (< 1 km) or heavy smoke. Slow down.",
-  CRITICAL: "Score 75–100: Zero-visibility super-fog danger. Avoid travel.",
+  LOW: "Score 0–29: Clear air, minimal heat trap, and low haze. Normal driving.",
+  MODERATE: "Score 30–54: Sightlines may still be clear, but trapped warm air or haze can turn into fog quickly.",
+  HIGH: "Score 55–74: Thick fog (< 1 km) or heavy smoke on the road. Slow down.",
+  CRITICAL: "Score 75–100: Severe super-fog danger. Avoid non-essential travel.",
 };
 
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
