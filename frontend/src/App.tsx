@@ -174,6 +174,8 @@ export default function App() {
       {/* Page 1: Hero & How It Works */}
       <HeroSection
         snapshot={snapshot}
+        syncing={syncing}
+        onSync={handleSync}
         onExploreMap={() => mapSectionRef.current?.scrollIntoView({ behavior: "smooth" })}
       />
 
