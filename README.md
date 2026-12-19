@@ -107,7 +107,22 @@ $$\text{Risk} = 0.45 \cdot S_{\text{superfog}} + 0.25 \cdot S_{\text{inversion}}
 
 ---
 
-## 5. Verification & Resilience Testing
+## 5. Historical Backtest: 16 Dec 2025 Mathura Pile-Up
+
+To test whether InversionWatch flags real super-fog setups *even when raw weather visibility models miss them*, we replayed [backend/scripts/backtest_mathura_2025.py](backend/scripts/backtest_mathura_2025.py) against Open-Meteo historical forecast & air-quality archives for **Mathura (`27.6120, 77.7450`) on 16 Dec 2025** (morning of the Yamuna Expressway pile-up):
+
+| Time (IST) | T2m | T80m | Inversion ($\Delta T$) | Dew Gap ($T-T_d$) | NWP Model Vis | PM2.5 | Score | Tier |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `04:00` | `9.9°C` | `16.0°C` | **`+6.1°C`** | **`1.5°C`** | `8,660 m` *(blind)* | `83.6` | `44.0` | **Caution** |
+| `05:00` | `9.3°C` | `16.1°C` | **`+6.8°C`** | **`1.3°C`** | `8,660 m` *(blind)* | `88.5` | `44.9` | **Caution** |
+| `06:00` | `8.8°C` | `15.6°C` | **`+6.8°C`** | **`1.2°C`** | `8,660 m` *(blind)* | `88.0` | `45.1` | **Caution** |
+| `07:00` | `9.0°C` | `15.5°C` | **`+6.5°C`** | **`1.2°C`** | `8,660 m` *(blind)* | `89.9` | `45.2` | **Caution** |
+
+**Key takeaway:** Raw NWP `visibility` reported `8.66 km` through sunrise, missing the shallow fog—while InversionWatch's boundary-layer fusion (`+6.8°C` inversion + `1.2°C` dew-point saturation + trapped PM2.5) flagged **Caution** continuously from `00:00–08:00 IST`.
+
+---
+
+## 6. Verification & Resilience Testing
 
 Run the full backend unit & chaos test suite locally (zero external pip dependencies required):
 ```bash
@@ -120,7 +135,7 @@ python -m unittest discover -s backend/tests -v
 
 ---
 
-## 6. Repository Structure & Deployment
+## 7. Repository Structure & Deployment
 
 ```text
 InversionWatch/
@@ -165,5 +180,20 @@ npm run dev
 
 ---
 
-## 7. License
+## 8. Limitations, Tradeoffs & Credits
+
+### Honest Limitations & Engineering Tradeoffs
+* **Heuristic Weights & Modeled Visibility:** Risk weights (`45/25/15/15`) are domain heuristics, and Open-Meteo `visibility` is an NWP model output rather than roadside transmissometer hardware (as shown in the Dec 16 Mathura backtest). Calibrating thresholds against historical highway visibility logs is the next step.
+* **Amazon Bedrock Account Gate:** On a new AWS Free Account Plan, `bedrock-runtime:Converse` currently returns `ValidationException: Operation not allowed` (`NOT_AUTHORIZED`). `ApiFunction` tries Bedrock first and falls back to `physics-grounded-advisor` so route advice stays 100% available.
+* **IAM & Secret Tradeoffs:** `template.yaml` uses `Resource: "*"` on `bedrock:InvokeModel`/`Converse` and passes `FirmsMapKey` as a `NoEcho` CloudFormation parameter into Lambda environment variables for 3-day hackathon velocity; production hardening would move `FirmsMapKey` to AWS Secrets Manager and scope Bedrock ARNs.
+* **Rate-Limit Protection:** `HttpApi` enforces `ThrottlingRateLimit: 10` (`Burst: 20`) and `POST /refresh` returns the cached S3 snapshot if refreshed within 120 seconds.
+
+### Data, Open-Source & AI Tool Credits
+* **Satellite & Weather Data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) (`VIIRS_SNPP_NRT`), [Open-Meteo](https://open-meteo.com/) (Weather Forecast, Historical Forecast & Air Quality APIs).
+* **Routing & Maps:** [OSRM](https://project-osrm.org/) (highway geometry snapping), [MapLibre GL JS](https://maplibre.org/) (BSD-3-Clause), and [CARTO Voyager](https://carto.com/basemaps/) / [OpenStreetMap](https://www.openstreetmap.org/copyright) basemap tiles.
+* **AI Coding Tools Used:** Built using Google Antigravity (Gemini) for backend/infra/testing and Claude for frontend UI/UX iteration and architecture review.
+
+---
+
+## 9. License
 [MIT](LICENSE)

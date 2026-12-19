@@ -134,13 +134,17 @@ def lambda_handler(event, context):
         return _response(200, {**snapshot, "snapshot_age_minutes": max(0.0, age_minutes)})
 
     if path.endswith("/refresh") and method == "POST":
+        cached = read_latest_snapshot(s3, bucket_name)
+        if cached and (time.time() - cached.get("generated_epoch", 0)) < 120:
+            age_minutes = round((time.time() - cached.get("generated_epoch", time.time())) / 60.0, 1)
+            return _response(200, {**cached, "snapshot_age_minutes": max(0.0, age_minutes), "refresh_throttled": True})
         snapshot = run_ingestion(
             firms_map_key=os.environ.get("FIRMS_MAP_KEY", ""),
             bucket_name=bucket_name,
             table_name=os.environ["TABLE_NAME"],
             sns_topic_arn=os.environ.get("SNS_TOPIC_ARN", ""),
         )
-        return _response(200, {**snapshot, "snapshot_age_minutes": 0.0})
+        return _response(200, {**snapshot, "snapshot_age_minutes": 0.0, "refresh_throttled": False})
 
     try:
         payload = json.loads(event.get("body") or "{}")
