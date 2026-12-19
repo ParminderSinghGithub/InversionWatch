@@ -74,14 +74,15 @@ def fetch_firms_hotspots(
 
 
 def _pick_forecast_index(times: List[str], now_utc: datetime) -> Tuple[int, int]:
-    """Return (current_hour_idx, lookahead_6h_end_idx)."""
+    """Return (current_hour_idx, future_6h_end_idx)."""
     target_prefix = now_utc.strftime("%Y-%m-%dT%H:00")
     cur_idx = 0
     for idx, t in enumerate(times):
-        if t >= target_prefix:
+        if t <= target_prefix:
             cur_idx = idx
+        else:
             break
-    end_idx = min(len(times), cur_idx + 6)
+    end_idx = min(len(times), cur_idx + 7)
     return cur_idx, end_idx
 
 
@@ -89,7 +90,8 @@ def _parse_open_meteo_pair(weather: Dict, aq: Dict, now_utc: datetime) -> Dict:
     wh = weather["hourly"]
     ah = aq["hourly"]
     cur_idx, end_idx = _pick_forecast_index(wh["time"], now_utc)
-    window = list(range(cur_idx, max(cur_idx + 1, end_idx)))
+    future_start = min(cur_idx + 1, len(wh["time"]) - 1)
+    window = list(range(future_start, max(future_start + 1, end_idx)))
 
     worst_idx = max(
         window,
