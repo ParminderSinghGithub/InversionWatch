@@ -61,6 +61,12 @@ body {
 .fog-b { animation: fog-drift-b 19s ease-in-out infinite alternate; }
 .smoke { animation: smoke-drift 18s linear infinite; }
 
+@keyframes hero-breathe {
+  0%, 100% { opacity: 0.75; transform: translateX(-50%) scale(1); }
+  50% { opacity: 1; transform: translateX(-50%) scale(1.06); }
+}
+.hero-breathe { animation: hero-breathe 10s ease-in-out infinite; }
+
 @keyframes shimmer {
   0% { background-position: 120% 0; }
   100% { background-position: -120% 0; }
