@@ -74,7 +74,7 @@ export function ForecastStrip({ frames, activeKey, onSelect }: ForecastStripProp
         })}
       </div>
       <p className="mt-2 text-[11px] leading-snug text-[#9DB0BD]">
-        Tall bars = clear road. Below the dashed 1 km line = fog. Times are IST.
+        Tall bars = clear road. Below dashed 1 km = fog. Amber = air trap (&deg;C). Times are IST.
       </p>
     </div>
   );

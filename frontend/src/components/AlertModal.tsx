@@ -38,7 +38,7 @@ export function AlertModal({ open, onClose }: AlertModalProps) {
         Get fog alerts by email
       </h2>
       <p className="mt-3 max-w-[46ch] text-[14px] leading-relaxed text-fog-700">
-        We email you when any of the 7 highways reaches High or Critical. After an alert, that
+        We email you when any of the 7 highways reaches Danger or Severe. After an alert, that
         highway stays quiet for 3 hours unless it gets worse, so your inbox isn&rsquo;t flooded.
       </p>
 
