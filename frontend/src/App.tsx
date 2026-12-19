@@ -12,16 +12,23 @@ import { MapView, type UserMapPoint } from "./components/MapView";
 
 const POLL_MS = 5 * 60 * 1000;
 
-// Orbital positions around the map perimeter on desktop (lg+) with clear margins above bottom legend/controls
+// Orbital positions around the map perimeter on desktop (lg+) clearing top controls (+ / - zoom & top-right pills) and bottom legend/actions
 const ORBIT_POSITIONS = [
-  "lg:left-4 lg:top-16",
-  "lg:left-4 lg:top-[39%]",
-  "lg:left-4 lg:bottom-20",
+  "lg:left-4 lg:top-24",
+  "lg:left-4 lg:top-[48%] lg:-translate-y-1/2",
+  "lg:left-4 lg:bottom-16",
   "lg:left-1/2 lg:top-3 lg:-translate-x-1/2",
-  "lg:right-4 lg:top-16",
-  "lg:right-4 lg:top-[39%]",
-  "lg:right-4 lg:bottom-20",
+  "lg:right-4 lg:top-20",
+  "lg:right-4 lg:top-[46%] lg:-translate-y-1/2",
+  "lg:right-4 lg:bottom-16",
 ];
+
+const DARK_TEXT: Record<CorridorData["risk_level"], string> = {
+  LOW: "#34D399",
+  MODERATE: "#FBBF24",
+  HIGH: "#FB923C",
+  CRITICAL: "#FB7185",
+};
 
 function OrbitCard({
   corridor,
@@ -56,7 +63,7 @@ function OrbitCard({
       </div>
       <div className="mt-1 flex items-center justify-between text-[11px] text-slate-300">
         <span>{corridor.highway}</span>
-        <span className="font-semibold" style={{ color: tone.fill }}>
+        <span className="font-semibold" style={{ color: DARK_TEXT[corridor.risk_level] }}>
           {tone.label}
         </span>
       </div>
@@ -273,9 +280,9 @@ export default function App() {
         </div>
 
         {/* Subtle Footer Strip */}
-        <footer className="flex items-center justify-between border-t border-slate-800/80 bg-[#070B14] px-4 py-1.5 text-[11px] text-slate-400">
-          <span>InversionWatch &middot; Live NASA FIRMS &amp; Open-Meteo</span>
-          <span className="hidden sm:inline">Click any highway on the map or ring for full forecast &amp; advice</span>
+        <footer className="flex items-center justify-between border-t border-slate-800/80 bg-[#070B14] px-4 py-1.5 text-[11px] text-slate-300">
+          <span>InversionWatch &middot; North India Winter Fog Radar</span>
+          <span className="hidden sm:inline">Click any highway card or road line for driving advice &amp; 6-hour forecast</span>
         </footer>
       </section>
 

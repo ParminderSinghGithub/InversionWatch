@@ -444,7 +444,7 @@ export function MapView({ corridors, hotspots, selectedId, userPoint, onSelect }
           className="flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 text-[12px] font-medium shadow-[0_0_0_1px_var(--color-fog-200),0_4px_12px_rgba(14,26,35,0.1)] transition-colors hover:bg-fog-50"
         >
           <Maximize2 className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">All highways</span>
+          <span className="hidden sm:inline">Reset view</span>
           <span className="sm:hidden">All</span>
         </button>
         <button
@@ -454,7 +454,7 @@ export function MapView({ corridors, hotspots, selectedId, userPoint, onSelect }
           className="flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 text-[12px] font-medium shadow-[0_0_0_1px_var(--color-fog-200),0_4px_12px_rgba(14,26,35,0.1)] transition-colors hover:bg-fog-50"
         >
           {showFires ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-          Fires {hotspots.length}
+          NASA Fires ({hotspots.length})
         </button>
       </div>
 
