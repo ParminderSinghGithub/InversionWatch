@@ -206,16 +206,26 @@ def run_ingestion(
 
         new_alert_epoch = now_epoch if risk["should_alert"] else last_alert_epoch
         if risk["should_alert"] and sns and sns_topic_arn:
+            friendly = "SEVERE" if risk["risk_level"] == "CRITICAL" else "DANGER"
+            vis_m = float(met["visibility_m"])
+            vis_text = f"{round(vis_m)} m" if vis_m < 1000 else f"{vis_m / 1000:.1f} km"
+            action = (
+                "Avoid non-essential travel; use low-beam fog lights and exit safely if already driving."
+                if risk["risk_level"] == "CRITICAL"
+                else "Slow down, keep headlights on low beam (never high beam), and double your braking distance."
+            )
             msg = (
-                f"[InversionWatch ALERT] {corridor.name} ({corridor.highway} — {worst_seg['label']}) escalated "
-                f"{risk['previous_level']} -> {risk['risk_level']} (Score: {risk['risk_score']}/100)\n"
-                f"Inversion (T80m-T2m): {physics['inversion_delta_c']:+.1f} C | Dew Depression: {physics['dew_point_depression_c']:.1f} C | "
-                f"Visibility: {met['visibility_m']:.0f} m | PM2.5: {met['pm25_ugm3']} ug/m3 | "
-                f"Upwind FIRMS Hotspots: {physics['upwind_hotspots']}"
+                f"InversionWatch {friendly} Fog Alert — {corridor.name} ({corridor.highway})\n\n"
+                f"Risk Score: {risk['risk_score']}/100 ({friendly})\n"
+                f"Worst Stretch: {worst_seg['label']}\n"
+                f"Current Visibility: {vis_text} | Trapped Cold Air: {physics['inversion_delta_c']:+.1f} C | "
+                f"Upwind Fires: {physics['upwind_hotspots']}\n\n"
+                f"Driver Advice: {action}\n\n"
+                f"Live Highway Radar: https://inversionwatch.amplify.app/"
             )
             sns.publish(
                 TopicArn=sns_topic_arn,
-                Subject=f"InversionWatch {risk['risk_level']}: {corridor.name}",
+                Subject=f"InversionWatch {friendly} Alert: {corridor.name}",
                 Message=msg,
             )
             alerts_sent += 1

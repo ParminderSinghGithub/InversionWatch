@@ -1,7 +1,8 @@
 # InversionWatch
 
 **Serverless North India Winter Super-Fog & Smog Early-Warning Engine**  
-*Built from scratch for WeMakeDevs × AWS Winter Hacks (Bharat Builds Tour, Dec 17–20, 2026)*
+*Built from scratch for WeMakeDevs × AWS Winter Hacks (Bharat Builds Tour, Dec 17–20, 2026)*  
+**Live App:** [https://inversionwatch.amplify.app/](https://inversionwatch.amplify.app/)
 
 > **One-line pitch:** InversionWatch fuses real-time **NASA FIRMS VIIRS 375m** thermal hotspots with **Open-Meteo** boundary-layer atmospheric inversion data on **AWS Serverless** to predict highway **super-fog** and trapped smog pockets **3–6 hours ahead**.
 
