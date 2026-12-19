@@ -73,12 +73,12 @@ export function LocationModal({
         Measures fog, air trapping, and smoke right where you are standing &mdash; and connects you to the closest point on our monitored highway network.
       </p>
 
-      <div className="mt-3.5">
+      <div className="mt-4 flex justify-center">
         <button
           type="button"
           onClick={detectGps}
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-fog-700 disabled:opacity-55"
+          className="inline-flex items-center gap-2 rounded-xl bg-ink px-6 py-2.5 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-fog-700 disabled:opacity-55"
         >
           <LocateFixed className="h-4 w-4 text-lamp" />
           {loading ? "Detecting GPS\u2026" : "Use my GPS"}
