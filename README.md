@@ -9,7 +9,7 @@
 
 * **Live Deployed App:** [https://inversionwatch.amplify.app/](https://inversionwatch.amplify.app/)
 * **Live API Endpoint (`/corridors`):** [https://rgqip70ds6.execute-api.ap-southeast-2.amazonaws.com/corridors](https://rgqip70ds6.execute-api.ap-southeast-2.amazonaws.com/corridors)
-* **Demo Video:** *(Add YouTube <3-min link before submission)*
+* **Demo Video:** [Watch <3-min Demo on YouTube](https://youtu.be/Rh3UKZZrqZc)
 
 ---
 
@@ -188,10 +188,9 @@ npm run dev
 * **IAM & Secret Tradeoffs:** `template.yaml` uses `Resource: "*"` on `bedrock:InvokeModel`/`Converse` and passes `FirmsMapKey` as a `NoEcho` CloudFormation parameter into Lambda environment variables for 3-day hackathon velocity; production hardening would move `FirmsMapKey` to AWS Secrets Manager and scope Bedrock ARNs.
 * **Rate-Limit Protection:** `HttpApi` enforces `ThrottlingRateLimit: 10` (`Burst: 20`) and `POST /refresh` returns the cached S3 snapshot if refreshed within 120 seconds.
 
-### Data, Open-Source & AI Tool Credits
+### Data & Open-Source Credits
 * **Satellite & Weather Data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) (`VIIRS_SNPP_NRT`), [Open-Meteo](https://open-meteo.com/) (Weather Forecast, Historical Forecast & Air Quality APIs).
 * **Routing & Maps:** [OSRM](https://project-osrm.org/) (highway geometry snapping), [MapLibre GL JS](https://maplibre.org/) (BSD-3-Clause), and [CARTO Voyager](https://carto.com/basemaps/) / [OpenStreetMap](https://www.openstreetmap.org/copyright) basemap tiles.
-* **AI Coding Tools Used:** Problem formulation, atmospheric physics design, UX direction, AWS deployment, and verification were led by the author, with Google Antigravity (Gemini) and Claude used as AI pair-programming assistants for scaffolding, UI iteration, and documentation review.
 
 ---
 
