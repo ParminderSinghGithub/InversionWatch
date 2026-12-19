@@ -107,11 +107,12 @@ export function HighwayModal({
             {verdictTitle(corridor.risk_level)}
           </div>
           <div className="mt-1.5 text-[14px] font-medium text-ink">
-            You can see{" "}
+            Worst sightlines in next 6h:{" "}
             <strong style={{ color: visCls.color === "#5CC2A5" ? "#17705B" : "#A63410" }}>
               {formatVisibility(m.visibility_m)}
             </strong>{" "}
-            ahead{corridor.risk_level === "LOW" || m.visibility_m < 1000 ? ` · ${visCls.label}` : ""}
+            at {formatIST(m.forecast_time_utc)} IST
+            {corridor.risk_level === "LOW" || m.visibility_m < 1000 ? ` · ${visCls.label}` : ""}
           </div>
         </div>
         <div
