@@ -107,13 +107,18 @@ export function HighwayModal({
             {verdictTitle(corridor.risk_level)}
           </div>
           <div className="mt-1.5 text-[14px] font-medium text-ink">
-            Worst sightlines in next 6h:{" "}
+            Right now ({formatIST(m.forecast_time_utc)} IST): see{" "}
             <strong style={{ color: visCls.color === "#5CC2A5" ? "#17705B" : "#A63410" }}>
               {formatVisibility(m.visibility_m)}
             </strong>{" "}
-            at {formatIST(m.forecast_time_utc)} IST
-            {corridor.risk_level === "LOW" || m.visibility_m < 1000 ? ` · ${visCls.label}` : ""}
+            ahead{corridor.risk_level === "LOW" || m.visibility_m < 1000 ? ` · ${visCls.label}` : ""}
           </div>
+          {m.peak_6h && m.peak_6h.time_utc !== m.forecast_time_utc && m.peak_6h.visibility_m < m.visibility_m && (
+            <div className="mt-1 text-[12px] text-fog-700">
+              Next 6h heads-up: drops to <strong>{formatVisibility(m.peak_6h.visibility_m)}</strong> around{" "}
+              <strong>{formatIST(m.peak_6h.time_utc)} IST</strong>
+            </div>
+          )}
         </div>
         <div
           className="flex h-16 w-20 flex-col items-center justify-center rounded-xl shadow-md"
@@ -199,7 +204,7 @@ export function HighwayModal({
           <div className="mb-2 flex items-baseline justify-between text-[12px]">
             <span className="font-semibold text-white">Next 6 hours outlook</span>
             <span className="text-[#9DB0BD] tabular-nums">
-              {activeFrame.timeIso === m.forecast_time_utc ? "Peak at " : ""}
+              {activeFrame.timeIso === m.forecast_time_utc ? "Now " : ""}
               {formatIST(activeFrame.timeIso)} IST &middot; See {formatVisibility(activeFrame.visibilityM)}
             </span>
           </div>

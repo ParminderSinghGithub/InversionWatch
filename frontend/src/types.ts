@@ -40,6 +40,11 @@ export interface CorridorMeteorology {
   wind_speed_ms: number;
   wind_direction_deg: number;
   pm25_ugm3: number;
+  peak_6h?: {
+    time_utc: string;
+    visibility_m: number;
+    inversion_delta_c: number;
+  };
   forecast_6h?: ForecastPoint[];
   source_status: string;
 }

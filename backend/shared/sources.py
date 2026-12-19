@@ -114,17 +114,22 @@ def _parse_open_meteo_pair(weather: Dict, aq: Dict, now_utc: datetime) -> Dict:
             }
         )
 
-    pm25 = float(pm25_vals[worst_idx]) if worst_idx < len(pm25_vals) and pm25_vals[worst_idx] is not None else 85.0
+    pm25 = float(pm25_vals[cur_idx]) if cur_idx < len(pm25_vals) and pm25_vals[cur_idx] is not None else 85.0
 
     return {
-        "forecast_time_utc": wh["time"][worst_idx],
-        "temp_2m_c": round(float(wh["temperature_2m"][worst_idx]), 1),
-        "temp_80m_c": round(float(wh["temperature_80m"][worst_idx]), 1),
-        "dew_point_2m_c": round(float(wh["dew_point_2m"][worst_idx]), 1),
-        "visibility_m": round(float(wh["visibility"][worst_idx]), 0),
-        "wind_speed_ms": round(float(wh["wind_speed_10m"][worst_idx]), 2),
-        "wind_direction_deg": round(float(wh["wind_direction_10m"][worst_idx]), 0),
+        "forecast_time_utc": wh["time"][cur_idx],
+        "temp_2m_c": round(float(wh["temperature_2m"][cur_idx]), 1),
+        "temp_80m_c": round(float(wh["temperature_80m"][cur_idx]), 1),
+        "dew_point_2m_c": round(float(wh["dew_point_2m"][cur_idx]), 1),
+        "visibility_m": round(float(wh["visibility"][cur_idx]), 0),
+        "wind_speed_ms": round(float(wh["wind_speed_10m"][cur_idx]), 2),
+        "wind_direction_deg": round(float(wh["wind_direction_10m"][cur_idx]), 0),
         "pm25_ugm3": round(pm25, 1),
+        "peak_6h": {
+            "time_utc": wh["time"][worst_idx],
+            "visibility_m": round(float(wh["visibility"][worst_idx]), 0),
+            "inversion_delta_c": round(float(wh["temperature_80m"][worst_idx] - wh["temperature_2m"][worst_idx]), 1),
+        },
         "forecast_6h": forecast_6h,
         "source_status": "live",
     }
