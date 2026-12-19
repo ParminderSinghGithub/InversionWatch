@@ -208,7 +208,7 @@ export default function App() {
             className="absolute left-14 top-3 z-10 flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/85 px-3 text-[12px] font-semibold text-white shadow-lg backdrop-blur transition hover:bg-slate-900"
           >
             <ArrowUp className="h-3.5 w-3.5 text-amber-400" />
-            <span>Intro</span>
+            <span>How It Works</span>
           </button>
 
           {/* Bottom-Right Floating Action Pills */}
@@ -281,7 +281,14 @@ export default function App() {
 
         {/* Subtle Footer Strip */}
         <footer className="flex items-center justify-between border-t border-slate-800/80 bg-[#070B14] px-4 py-1.5 text-[11px] text-slate-300">
-          <span>InversionWatch &middot; North India Winter Fog Radar</span>
+          <span className="flex items-center gap-2">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                snapshot?.firms_meta?.status === "live" ? "bg-emerald-400" : "bg-amber-400"
+              }`}
+            />
+            <span>InversionWatch &middot; North India Winter Fog Radar</span>
+          </span>
           <span className="hidden sm:inline">Click any highway card or road line for driving advice &amp; 6-hour forecast</span>
         </footer>
       </section>
