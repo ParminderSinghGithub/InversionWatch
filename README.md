@@ -80,7 +80,7 @@ $$\text{Risk} = 0.45 \cdot S_{\text{superfog}} + 0.25 \cdot S_{\text{inversion}}
    * Filters NASA FIRMS `VIIRS_SNPP_NRT` hotspots within `150 km` and weights each by:
      * **Wind Alignment:** Upwind sector (`cos(bearing - wind_from) > 0`) receives up to `1.0×` weight vs. `0.15×` downwind.
      * **Distance Decay:** $\exp(-d / 55\text{ km})$.
-     * **Staleness Decay:** $\exp(-\text{age\_hours} / 18\text{ h})$ to handle satellite revisit latency.
+     * **Staleness Decay:** $\exp(-\text{age} / 18\text{ h})$ to handle satellite revisit latency.
 4. **Trapped $\text{PM}_{2.5}$ (`15%` weight):** Maps `0–300 µg/m³` linearly to `0–100`.
 
 ### B. Highway Mapping & Multi-Zone Coverage
