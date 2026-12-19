@@ -465,7 +465,7 @@ export function MapView({ corridors, hotspots, selectedId, userPoint, onSelect }
         </button>
       </div>
 
-      <div className="pointer-events-auto absolute bottom-3 left-3 max-w-[calc(100%-1.5rem)] rounded-xl bg-white/95 px-3 py-2 text-[11px] sm:px-3.5 sm:py-2.5 sm:text-[12px] shadow-[0_0_0_1px_var(--color-fog-200),0_6px_18px_rgba(14,26,35,0.1)] backdrop-blur">
+      <div className="pointer-events-auto absolute bottom-3 left-3 z-30 max-w-[calc(100%-1.5rem)] rounded-xl bg-white/95 px-3 py-2 text-[11px] sm:px-3.5 sm:py-2.5 sm:text-[12px] shadow-[0_0_0_1px_var(--color-fog-200),0_6px_18px_rgba(14,26,35,0.1)] backdrop-blur">
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
           {LEVELS.map((lvl: RiskLevel) => (
             <span
@@ -474,10 +474,8 @@ export function MapView({ corridors, hotspots, selectedId, userPoint, onSelect }
               className="group relative flex cursor-help items-center gap-1.5 text-fog-700"
             >
               <span className="h-1.5 w-5 rounded-full" style={{ background: RISK[lvl].fill }} />
-              <span className="underline decoration-fog-300 decoration-dotted underline-offset-2">
-                {RISK[lvl].label}
-              </span>
-              <span className="pointer-events-none absolute bottom-full left-0 z-30 mb-2 hidden w-56 rounded-lg bg-slate-950 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-xl group-hover:block group-focus:block">
+              <span>{RISK[lvl].label}</span>
+              <span className="pointer-events-none absolute bottom-full left-0 z-50 mb-2 hidden w-56 rounded-lg bg-slate-950 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-xl group-hover:block group-focus:block">
                 {LEGEND_INFO[lvl]}
               </span>
             </span>
@@ -487,10 +485,8 @@ export function MapView({ corridors, hotspots, selectedId, userPoint, onSelect }
             className="group relative flex cursor-help items-center gap-1.5 text-fog-700"
           >
             <span className="h-2.5 w-2.5 rounded-full border-2 border-white bg-[#F0693F] shadow-[0_0_0_1px_#E5572B]" />
-            <span className="underline decoration-fog-300 decoration-dotted underline-offset-2">
-              Active Fire (Smoke)
-            </span>
-            <span className="pointer-events-none absolute bottom-full right-0 z-30 mb-2 hidden w-56 rounded-lg bg-slate-950 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-xl group-hover:block group-focus:block">
+            <span>Active Fire (Smoke)</span>
+            <span className="pointer-events-none absolute bottom-full right-0 z-50 mb-2 hidden w-56 rounded-lg bg-slate-950 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-xl group-hover:block group-focus:block">
               NASA satellite fire detection blowing smoke toward nearby highways.
             </span>
           </span>
