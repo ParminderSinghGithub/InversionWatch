@@ -111,7 +111,7 @@ export function HighwayModal({
             <strong style={{ color: visCls.color === "#5CC2A5" ? "#17705B" : "#A63410" }}>
               {formatVisibility(m.visibility_m)}
             </strong>{" "}
-            ahead &middot; {visCls.label}
+            ahead{corridor.risk_level === "LOW" || m.visibility_m < 1000 ? ` · ${visCls.label}` : ""}
           </div>
         </div>
         <div
@@ -231,16 +231,18 @@ export function HighwayModal({
             />
             {m.wind_speed_ms} m/s ({compass(m.wind_direction_deg)})
           </div>
-          <div className="text-[11px] text-fog-500">Moisture gap {p.dew_point_depression_c}&deg;C</div>
+          <div className="text-[11px] text-fog-500">
+            {p.dew_point_depression_c < 2 ? "Air nearly saturated" : "Air not saturated yet"}
+          </div>
         </div>
 
         <div className="rounded-xl border border-fog-200 bg-white p-3">
           <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
             <Flame className="h-3.5 w-3.5 text-[#E5572B]" />
-            Fires &amp; Smoke
+            Fires &amp; Haze
           </div>
           <div className="mt-1 text-[13px] font-bold text-ink">
-            {p.upwind_hotspots} upwind &middot; PM2.5 {Math.round(m.pm25_ugm3)}
+            {p.upwind_hotspots} upwind fires &middot; {m.pm25_ugm3 < 60 ? "Low" : m.pm25_ugm3 < 120 ? "Moderate" : "Heavy"} haze
           </div>
           <div className="text-[11px] text-fog-500">NASA satellite fire check</div>
         </div>

@@ -5,6 +5,12 @@ import { RISK, formatVisibility, signed } from "../lib/risk";
 import type { CorridorData, LocationCheckResponse } from "../types";
 import { Dialog } from "./Dialog";
 
+function hazeLabel(pm25: number): string {
+  if (pm25 < 60) return "Low haze";
+  if (pm25 < 120) return "Moderate haze";
+  if (pm25 < 250) return "Heavy haze";
+  return "Severe smoke";
+}
 interface LocationModalProps {
   open: boolean;
   corridors: CorridorData[];
@@ -118,8 +124,8 @@ export function LocationModal({
                 <div className="font-semibold text-ink">{formatVisibility(result.meteorology.visibility_m)}</div>
               </div>
               <div>
-                <div className="text-fog-500">Smoke (PM2.5)</div>
-                <div className="font-semibold text-ink">{Math.round(result.meteorology.pm25_ugm3)}</div>
+                <div className="text-fog-500">Air haze</div>
+                <div className="font-semibold text-ink">{hazeLabel(result.meteorology.pm25_ugm3)}</div>
               </div>
             </div>
           </div>
