@@ -1,6 +1,5 @@
-import { ArrowDown, CloudFog, Flame, Layers, RefreshCw } from "lucide-react";
+import { ArrowDown, CloudFog, Flame, Layers } from "lucide-react";
 import type { CorridorsSnapshot } from "../types";
-import { formatIST } from "../lib/risk";
 import { Logo } from "./Logo";
 
 interface HeroSectionProps {
@@ -34,9 +33,7 @@ const CARDS = [
   },
 ];
 
-export function HeroSection({ snapshot, syncing, onSync, onExploreMap }: HeroSectionProps) {
-  const firmsLive = snapshot?.firms_meta?.status === "live";
-
+export function HeroSection({ onExploreMap }: HeroSectionProps) {
   return (
     <section
       aria-label="Introduction"
@@ -76,42 +73,11 @@ export function HeroSection({ snapshot, syncing, onSync, onExploreMap }: HeroSec
       {/* Top Bar */}
       <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-3">
         <Logo />
+        {/* Top-right status pill, Refresh, and View Map commented out to keep Page 1 uncluttered
         <div className="flex items-center gap-2">
-          {snapshot && (
-            <div className="hidden items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[12px] text-slate-200 shadow-inner backdrop-blur-md sm:flex">
-              <span className="relative flex h-2 w-2">
-                {firmsLive && (
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                )}
-                <span
-                  className={`relative inline-flex h-2 w-2 rounded-full ${
-                    firmsLive ? "bg-emerald-400" : "bg-amber-400"
-                  }`}
-                />
-              </span>
-              <span>{firmsLive ? "Updated" : "Backup"}</span>
-              <span className="font-medium text-white tabular-nums">
-                {formatIST(snapshot.generated_at)} IST
-              </span>
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={onSync}
-            disabled={syncing || !snapshot}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-[13px] font-medium text-slate-200 backdrop-blur-md transition hover:border-white/30 hover:bg-white/15 hover:text-white disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-            <span className="hidden sm:inline">{syncing ? "Updating\u2026" : "Refresh"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onExploreMap}
-            className="h-9 rounded-xl border border-white/20 bg-white/10 px-4 text-[13px] font-semibold text-white shadow-sm backdrop-blur-md transition hover:border-white/35 hover:bg-white/20"
-          >
-            View Map
-          </button>
+          ...
         </div>
+        */}
       </header>
 
       {/* Center Hero */}

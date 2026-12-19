@@ -205,7 +205,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => scrollerRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
-            className="absolute left-14 top-3 z-10 flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/85 px-3 text-[12px] font-semibold text-white shadow-lg backdrop-blur transition hover:bg-slate-900"
+            className="absolute left-14 top-3 z-10 flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/85 px-3 text-[12px] font-semibold text-white shadow-lg backdrop-blur transition hover:-translate-y-0.5 hover:border-amber-400/50 hover:bg-slate-900 hover:shadow-[0_10px_24px_-6px_rgba(245,158,11,0.35)]"
           >
             <ArrowUp className="h-3.5 w-3.5 text-amber-400" />
             <span>Overview</span>
