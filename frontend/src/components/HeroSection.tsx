@@ -57,7 +57,7 @@ export function HeroSection({ snapshot, syncing, onSync, onExploreMap }: HeroSec
             onClick={onExploreMap}
             className="h-9 rounded-xl border border-white/15 bg-white/10 px-4 text-[13px] font-semibold text-white backdrop-blur transition hover:bg-white/20"
           >
-            Highway Map
+            View Map
           </button>
         </div>
       </header>
@@ -107,7 +107,7 @@ export function HeroSection({ snapshot, syncing, onSync, onExploreMap }: HeroSec
             </div>
             <h2 className="mt-2.5 text-[15px] font-semibold text-white">3. Every Stretch + GPS</h2>
             <p className="mt-1 text-[13px] leading-relaxed text-slate-300">
-              Scores the start, middle, and end of 7 highways &mdash; or your exact spot &mdash; 6 hours ahead.
+              Scores the start, middle, and end of each corridor &mdash; or your exact spot &mdash; 6 hours ahead.
             </p>
           </div>
         </div>
@@ -124,7 +124,7 @@ export function HeroSection({ snapshot, syncing, onSync, onExploreMap }: HeroSec
 
       {/* Bottom crisp scroll cue */}
       <footer className="relative z-10 pb-2 text-center text-[12px] font-medium text-slate-300">
-        Scroll down for the interactive North India highway map
+        Scroll down to inspect all 7 North India routes
       </footer>
     </section>
   );
